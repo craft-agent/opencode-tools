@@ -10,12 +10,21 @@ import type {
   SessionFormListOutput,
   SessionMessageGetOutput,
   SessionMessagesResponse,
+  UnknownError,
 } from "@opencode/client"
-import type { Call, FakeReply, FakeSession, SessionCall } from "./testing.sessions"
+import { turnDirectory } from "./testing.move"
+import type { Call, FakeReply, FakeSession, FakeSessionState, SessionCall } from "./testing.sessions"
 
 const HTTP_OK = 200
 const HTTP_NOT_FOUND = 404
+const HTTP_INTERNAL_ERROR = 500
 const DEFAULT_PAGE = 50
+/** What the service answers when it fails on something it does not name. */
+const UNKNOWN_ERROR: UnknownError = {
+  _tag: "UnknownError",
+  message: "Unexpected server error. Check server logs for details.",
+  ref: "err_fake",
+}
 
 /** Takes a session out of the active set with no end written, as `fakeStop` does. */
 export type StopSession = (sessionID: string) => void
@@ -24,7 +33,7 @@ export type StopSession = (sessionID: string) => void
 export type TurnRoute = [
   method: string,
   pattern: RegExp,
-  handler: (session: FakeSession, call: Call, stop: StopSession) => FakeReply,
+  handler: (session: FakeSession, call: Call, stop: StopSession, state: FakeSessionState) => FakeReply,
 ]
 
 function ok(body: unknown): FakeReply {
@@ -53,6 +62,14 @@ function message(session: FakeSession, { params }: Call): FakeReply {
   return { status: HTTP_NOT_FOUND, body }
 }
 
+/** What a test set on the session as its newest turn's changes, or a 500 when the directory that turn ran in does not exist. */
+function diff(session: FakeSession, _call: Call, _stop: StopSession, state: FakeSessionState): FakeReply {
+  if (state.missingDirectories.includes(turnDirectory(session))) {
+    return { status: HTTP_INTERNAL_ERROR, body: UNKNOWN_ERROR }
+  }
+  return ok({ data: session.diff } satisfies { data: SessionDiffOutput })
+}
+
 /** The routes, each answering what a test set on the session; the `context` of a diff request is kept in the fake's request log, not applied. */
 export const TURN_ROUTES: TurnRoute[] = [
   ["GET", /^\/api\/session\/([^/]+)\/message$/, messages],
@@ -67,9 +84,5 @@ export const TURN_ROUTES: TurnRoute[] = [
     /^\/api\/session\/([^/]+)\/form$/,
     (session) => ok({ data: session.forms } satisfies { data: SessionFormListOutput }),
   ],
-  [
-    "GET",
-    /^\/api\/session\/([^/]+)\/diff$/,
-    (session) => ok({ data: session.diff } satisfies { data: SessionDiffOutput }),
-  ],
+  ["GET", /^\/api\/session\/([^/]+)\/diff$/, diff],
 ]
