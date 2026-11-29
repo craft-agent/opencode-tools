@@ -1185,8 +1185,10 @@ installed, and run a project's start command inside the request.
 - **A failure leaves no worktree, no branch and no moved session.** A move
   whose call failed may have landed, so the session is read, and moved back
   where it is at the destination. What the call made is removed, by force:
-  it holds nothing else. The call fails with its first error and names what
-  it could not undo.
+  it holds nothing else. Where the session cannot be brought back, the
+  worktree and the branch stay: files are not removed under a session, and
+  leaving removes them later. The call fails with its first error and names
+  what it could not undo.
 - **Leaving checks everything before it moves anything**: that no session
   runs in the worktree, whoever it belongs to; that none it moves has
   something unread; and that the worktree holds no modified, staged or
