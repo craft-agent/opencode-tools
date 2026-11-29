@@ -8,6 +8,9 @@ PLUGIN_NAME = "opencode-tools"
 #: The built command-line name used in error and log messages.
 CLI_NAME = "opencode-tools-cli"
 
+#: Every tool ID starts with ``<TOOL_PREFIX>_``: ``PROJECT.toolPrefix`` in ``src/project.ts``.
+TOOL_PREFIX = "opencode"
+
 #: The prefix skills start with: skills named ``<SKILL_PREFIX><topic>`` are registered without it.
 SKILL_PREFIX = "opencode-"
 
@@ -34,4 +37,5 @@ __all__ = [
     "PLUGIN_NAME",
     "SKILL_PREFIX",
     "TOOLSET_EMOJI",
+    "TOOL_PREFIX",
 ]
