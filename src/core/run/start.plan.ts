@@ -62,8 +62,8 @@ export async function rulesetFor(service: ServiceConnection, policy: Policy, ctx
   })
 }
 
-/** The binding of a start, marked with the time and a token of this call. */
-export function bindingFor(ctx: ToolContext, role: string, worktree: Worktree): Binding {
+/** The binding of a start, marked with the time and a token of this call. A session that is continued keeps the idle time its `previous` binding names as `moved`. */
+export function bindingFor(ctx: ToolContext, role: string, worktree: Worktree, previous?: Binding): Binding {
   return {
     v: BINDING_VERSION,
     caller: ctx.caller,
@@ -71,5 +71,6 @@ export function bindingFor(ctx: ToolContext, role: string, worktree: Worktree): 
     repository: worktree.repository,
     branch: worktree.branch,
     starting: { at: runtimeOf(ctx).now(), token: randomUUID() },
+    ...(previous?.moved !== undefined && { moved: previous.moved }),
   }
 }
