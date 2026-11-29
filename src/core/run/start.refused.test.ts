@@ -3,6 +3,7 @@ import { symlink } from "node:fs/promises"
 import { dirname, join } from "node:path"
 import type { ErrorCode } from "../errors"
 import { failure } from "../service/read.testing"
+import { fakeModel } from "../service/testing"
 import { cleanup, tempDir } from "./git.testing"
 import {
   agentNamed,
@@ -121,6 +122,19 @@ describe("a role with a finding", () => {
     expect(error.details).toEqual({ findings: ["agent_not_primary", "model_unavailable"] })
     expect(error.message).toMatch(/a run needs one\. Role odd's model acme\/nope is not a model/)
     expect(setup.service.requests.filter((request) => request.method === "POST")).toEqual([])
+  })
+
+  test("whose own model cannot call tools creates no session", async () => {
+    const setup = await startSetup({
+      state: { models: [fakeModel("model-1"), fakeModel("tiny", { tools: false })] },
+      options: { roles: { small: { agent: "plan", policy: "read-only", model: "acme/tiny" } } },
+    })
+    const error = await failure(startReadOnly({ role: "small", brief: BRIEF }, setup.ctx))
+    expect(error.code).toBe("invalid_argument")
+    expect(error.message).toBe("Role small's model acme/tiny cannot call tools, which a run needs.")
+    expect(error.details).toEqual({ findings: ["model_no_tools"] })
+    expect(setup.service.state.sessions).toEqual([])
+    expect(requestsTo(setup.service, "/prompt")).toEqual([])
   })
 })
 
