@@ -234,6 +234,33 @@ planned can go on to build, through the write tool. With `fork` and a
 `session`, a start copies the session first and runs on the copy, which it
 removes again when it cannot go on; the session itself is not written to.
 
+A start can name a `model`, written `<provider>/<model>` with an optional
+`#<variant>`:
+
+- **It is checked before anything is created or changed**: its provider is
+  one of `allowed_providers`, or the model is the role's own model or
+  alternate; OpenCode lists it; it can call tools; and the variant is one of
+  the model's. A model that fails is refused, never replaced by another.
+- **It stays its role's choice on the session**, and on its forks, until
+  another is named. Naming the model the role would run on anyway takes the
+  choice away, so the role follows the settings again. OpenCode keeps a model on the session and takes none
+  with a prompt, so a model for one turn is a change to the session.
+- **Every start resolves its role's model anew**: the model named, else the
+  role's choice, else the role's `model`, else the agent's own, else
+  OpenCode's default. `model_from` says which. A session that planned on one
+  model is built on the build role's.
+- **A session something else moved to another model stays on it**
+  (`model_from` `moved`): a plugin does that after a limit, or a person.
+  Setting the role's model again would send the session back to a model that
+  was refused. A `model` named for the turn is set all the same, and so is
+  the model of a role that resolves to another.
+- **Nothing switches to a role's `alternate` by itself.** A read of a run
+  whose turn failed for a limit of its provider, or keeps retrying for one,
+  says `limit` and names the `alternate`; the next start names it as
+  `model`.
+- **A subagent runs on its own agent's model**, and on the run's only where
+  its agent names none.
+
 A run that works is corrected, stopped and copied by three tools, each of
 which takes the run's `session`:
 
