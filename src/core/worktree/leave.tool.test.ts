@@ -35,7 +35,7 @@ describe("the spec", () => {
     })
     expect(() => defineTool(tool)).not.toThrow()
     expect(ALL_TOOLS.indexOf(tool)).toBe(ALL_TOOLS.indexOf(opencodeWorktreeEnter) + 1)
-    expect(ALL_TOOLS.at(-1)).toBe(tool)
+    expect(ALL_TOOLS.at(-2)).toBe(tool)
     expect(tool.bounds).toBeUndefined()
   })
 

@@ -38,4 +38,9 @@ describe("the package's toolsets", () => {
     expect(PROJECT.toolsets).toContain("worktree")
     expect(PROJECT.defaultToolsets).not.toContain("worktree")
   })
+
+  test("the history toolset is opt-in", () => {
+    expect(PROJECT.toolsets).toContain("history")
+    expect(PROJECT.defaultToolsets).not.toContain("history")
+  })
 })

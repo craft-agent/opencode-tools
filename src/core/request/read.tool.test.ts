@@ -28,7 +28,7 @@ describe("the spec", () => {
   })
 
   test("is on by default, with the service and run toolsets", () => {
-    expect(PROJECT.toolsets).toEqual(["service", "run", "request", "instruction", "worktree"])
+    expect(PROJECT.toolsets).toEqual(["service", "run", "request", "instruction", "worktree", "history"])
     expect(PROJECT.defaultToolsets).toEqual(["service", "run", "request"])
   })
 

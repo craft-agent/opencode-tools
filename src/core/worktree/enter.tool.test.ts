@@ -32,7 +32,7 @@ describe("the spec", () => {
       openWorldHint: true,
     })
     expect(() => defineTool(tool)).not.toThrow()
-    expect(ALL_TOOLS.at(-2)).toBe(tool)
+    expect(ALL_TOOLS.at(-3)).toBe(tool)
     expect(tool.bounds).toBeUndefined()
   })
 
