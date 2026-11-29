@@ -746,11 +746,14 @@ digits or underscores, and there are at most 20 roles. A role that breaks the
 shape is refused when the settings are read, so no tool is registered until
 it is fixed.
 
-Under Hermes each session is a caller of its own: the plugin passes the
-session's id and has no `caller` setting. It also passes the model the
-session last answered with, added to `caller_models`, so the refusal of the
-caller's own model works there with nothing configured, and follows a
-fallback or a model changed in the middle of a conversation.
+Under Hermes each conversation is a caller of its own, and the plugin has no
+`caller` setting. A conversation is its chat, thread and sender in one
+profile: it keeps its runs after `/new`, a compressed context or a restart,
+and another chat, thread, sender or profile does not see them. A call with no
+conversation, as in a cron job, is its session. The plugin also passes the
+model the session last answered with, added to `caller_models`, so the
+refusal of the caller's own model works there with nothing configured, and
+follows a fallback or a model changed in the middle of a conversation.
 
 `OPENCODE_TOOLS_GRANT_KEY` is a variable only, never a flag or a setting. Use
 at least 32 characters, for example from `openssl rand -hex 32`,

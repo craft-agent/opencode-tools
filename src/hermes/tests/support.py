@@ -68,6 +68,7 @@ approval, listing, plugin, project, runtime, settings, skills, tools = (
 caller = importlib.import_module(f"{ROOT_NAME}.{IMPL}.caller")
 card = importlib.import_module(f"{ROOT_NAME}.{IMPL}.card")
 required = importlib.import_module(f"{ROOT_NAME}.{IMPL}.required")
+route = importlib.import_module(f"{ROOT_NAME}.{IMPL}.route")
 
 JAPANESE_CHARACTERS = "（ほか {count} 文字）"
 JAPANESE = card.Words("詳細", "対象", "（ほか {count} 件）", JAPANESE_CHARACTERS, JAPANESE_CHARACTERS)
@@ -110,14 +111,27 @@ LISTING = [
 ]
 
 
+def session_context(values: dict[str, Any]) -> Any:
+    """A ``with`` block in which Hermes' session context (``gateway.session_context``) answers from ``values``."""
+    module = types.SimpleNamespace(get_session_env=lambda name, default="": values.get(name, default))
+    return mock.patch.dict(sys.modules, {"gateway": types.ModuleType("gateway"), "gateway.session_context": module})
+
+
 class StubContext:
     """Records what ``register`` adds, as Hermes' plugin context would take it."""
 
-    def __init__(self, config: dict[str, Any] | None = None, loaded: set[str] | None = None) -> None:
+    def __init__(
+        self,
+        config: dict[str, Any] | None = None,
+        loaded: set[str] | None = None,
+        profile_name: Any = None,
+    ) -> None:
         self.config = config or {}
         self.tools: dict[str, dict[str, Any]] = {}
         self.hooks: list[tuple[str, Any]] = []
         self.skills: list[tuple[str, Path, str]] = []
+        if profile_name is not None:
+            self.profile_name = profile_name
         if loaded is not None:
             self.loaded = loaded
             self.has_plugin_calls: list[str] = []

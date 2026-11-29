@@ -12,6 +12,7 @@ class PluginContext(Protocol):
 
     ``session_surface()`` is read when present (see ``approval.session_surface``).
     ``has_plugin(name)`` is read when present to check required plugins (see ``required.missing_plugins``).
+    ``profile_name`` is read when present, for a conversation's caller (see ``caller.profile_name``).
     """
 
     def get_config(self, key: str, default: Any = None) -> Any:

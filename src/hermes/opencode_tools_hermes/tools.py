@@ -14,7 +14,7 @@ from .approval import (
     parse_pin,
     run_arguments,
 )
-from .caller import caller_flags
+from .caller import CallerFlags, caller_flags
 from .caller_model import CallerModels
 from .context import PluginContext
 from .listing import READ_CLASS, ToolInfo
@@ -68,11 +68,13 @@ def make_handler(
     *,
     timeout: float = call_timeout(project.DEFAULT_WAIT_SECONDS),
     caller_models: CallerModels | None = None,
+    caller: CallerFlags = caller_flags,
 ) -> Callable[..., str]:
     """The handler Hermes calls for one tool: it takes the arguments as one dict and never raises.
 
     The command line is ended after ``timeout`` seconds. With ``caller_models``, the model the
-    call's session answers with is added to the flags.
+    call's session answers with is added to the flags. ``caller`` gives the caller flag of each
+    call.
 
     The pin the pin hook set (``PIN_ARGUMENT``) is taken out of the arguments and, when it is a
     pin, passed to ``run`` as ``--pin``; anything else runs as if there were none.
@@ -85,7 +87,7 @@ def make_handler(
             pin = parse_pin(args.get(PIN_ARGUMENT))
             run_flags = flags if caller_models is None else caller_models.flags(flags, kwargs)
             result = runtime.run(
-                ["run", tool_id, "--cwd", agent_cwd(), *run_flags, *caller_flags(kwargs), *([f"--pin={pin}"] if pin else [])],
+                ["run", tool_id, "--cwd", agent_cwd(), *run_flags, *caller(kwargs), *([f"--pin={pin}"] if pin else [])],
                 stdin=json.dumps(run_arguments(args)),
                 timeout=timeout,
             )
@@ -111,8 +113,12 @@ def register_tools(
     *,
     timeout: float = call_timeout(project.DEFAULT_WAIT_SECONDS),
     caller_models: CallerModels | None = None,
+    caller: CallerFlags = caller_flags,
 ) -> None:
-    """Register each listed tool under its own ID, grouped in one Hermes toolset per package toolset."""
+    """Register each listed tool under its own ID, grouped in one Hermes toolset per package toolset.
+
+    The ``caller`` goes to every tool; the ``guard`` to writes only.
+    """
     toolset_emoji = TOOLSET_EMOJI if emoji is None else emoji
     for tool in tools:
         ctx.register_tool(
@@ -126,6 +132,7 @@ def register_tools(
                 guard if tool.write_class != READ_CLASS else None,
                 timeout=timeout,
                 caller_models=caller_models,
+                caller=caller,
             ),
             emoji=toolset_emoji.get(tool.toolset, ""),
             description=tool.title,

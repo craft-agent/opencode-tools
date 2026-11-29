@@ -10,7 +10,7 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Any
 
-from .caller import caller_flags
+from .caller import CallerFlags, caller_flags
 from .context import PluginContext
 from .listing import READ_CLASS, ToolInfo
 from . import card, project
@@ -251,11 +251,13 @@ def make_hook(
     pins: PinStash | None = None,
     option_flags: list[str] | None = None,
     guard: Guard | None = None,
+    caller: CallerFlags = caller_flags,
 ) -> Callable[..., dict[str, str] | None]:
     """The ``pre_tool_call`` hook: it sends every call of these tools but a read to the person's approval.
 
     A call ``target`` refuses is blocked without asking: the model gets the refusal as the tool's error.
-    A ``guard`` refusal blocks before ``target`` runs or approval is asked.
+    A ``guard`` refusal blocks before ``target`` runs or approval is asked. ``caller`` gives the
+    caller flag of each call.
 
     Whether a person is there to ask, and what happens when none is, is
     Hermes' own gate to decide. ``language`` is the plugin's ``language``
@@ -279,7 +281,7 @@ def make_hook(
                 if pins is not None and call is not None:
                     pins.take(call)
                 return {"action": "block", "message": refused or GUARD_FAILED_TEXT}
-        target = resolve_target(runtime, tool.id, args, language, harness_language, option_flags, caller_flags(kwargs))
+        target = resolve_target(runtime, tool.id, args, language, harness_language, option_flags, caller(kwargs))
         if target.refused:
             if pins is not None and call is not None:
                 pins.take(call)
@@ -346,6 +348,7 @@ def register_approval(
     language: str | None = None,
     option_flags: list[str] | None = None,
     guard: Guard | None = None,
+    caller: CallerFlags = caller_flags,
 ) -> None:
     """Hold every non-read call of ``tools`` for approval, with the card in ``language`` (the plugin's setting).
 
@@ -358,7 +361,7 @@ def register_approval(
         HOOK_NAME,
         make_hook(
             runtime, tools, surface=lambda: session_surface(ctx), language=language, pins=pins,
-            option_flags=option_flags, guard=guard,
+            option_flags=option_flags, guard=guard, caller=caller,
         ),
     )
     ctx.register_hook(HOOK_NAME, make_pin_hook(tools, pins))
