@@ -37,6 +37,7 @@ import { blankSession, startTurn } from "./testing.lifecycle"
 import { defaultModels, failUnrouted, modelOf, switchModel } from "./testing.models"
 import { defaultMoveState, MOVE_ROUTES, type FakeMoveState } from "./testing.move"
 import { filtersOf, ORDER_ASC, pageOf, readCursor } from "./testing.paging"
+import { statsReply } from "./testing.stats"
 import { TURN_ROUTES, type StopSession } from "./testing.turns"
 
 const HTTP_OK = 200
@@ -109,6 +110,8 @@ export type FakeSessionState = FakeMoveState & {
   jobs: JobInfo[]
   /** Whether the job routes answer `404 {}`, as a service without them does. Default false. */
   jobsRefused: boolean
+  /** Whether the statistics route answers `404 {}`, as a service without it does. Default false. */
+  statsRefused: boolean
 }
 
 /** The initial session state. */
@@ -122,6 +125,7 @@ export function defaultSessionState(): FakeSessionState {
     entriesRefused: false,
     jobs: [],
     jobsRefused: false,
+    statsRefused: false,
   }
 }
 
@@ -378,6 +382,11 @@ export function createSessionRouter(state: FakeSessionState, env: SessionEnviron
       pattern,
       withSession((session, call) => handler(session, call, stop, state)),
     ]),
+    [
+      "GET",
+      /^\/api\/experimental\/session\/stats$/,
+      ({ query }) => (state.statsRefused ? REFUSED : statsReply(state, query)),
+    ],
     ["GET", /^\/api\/experimental\/session\/([^/]+)\/instructions\/entries$/, entryRoute(entryList)],
     ["PUT", /^\/api\/experimental\/session\/([^/]+)\/instructions\/entries\/([^/]+)$/, entryRoute(entryPut)],
     ["DELETE", /^\/api\/experimental\/session\/([^/]+)\/instructions\/entries\/([^/]+)$/, entryRoute(entryRemove)],
