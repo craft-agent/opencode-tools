@@ -12,6 +12,8 @@ export const ACTION = {
   read: "read",
   externalDirectory: "external_directory",
   sessionMove: "opencode_session_move",
+  worktreeCreate: "opencode_worktree_create",
+  worktreeRemove: "opencode_worktree_remove",
 } as const
 
 /** The resource that matches anything: a tool of an MCP server is asked as `<server>_<tool>` with this resource. */
@@ -96,6 +98,13 @@ const FORCED_DISCARD = [
   "*git branch* -D*",
 ]
 
+/**
+ * Making, removing, moving and pruning a worktree from a shell. A worktree a
+ * run made would hold work no binding names, and one it removed could be the
+ * one it runs in. `git worktree list` stays allowed.
+ */
+const WORKTREE_CHANGES = ["add", "remove", "move", "prune"].flatMap((sub) => git(`worktree ${sub}`))
+
 /** Publishing a package: a program of a package manager or registry, found anywhere in a command. */
 const PUBLISHING = [
   "npm publish",
@@ -146,7 +155,7 @@ const PACKAGE_DOMAINS = ["service", "run", "request", "instruction", "worktree",
  * The package's own tools under any server's name: a tool of an MCP server is
  * `<server>_<tool>` and the person chooses the server's name. The leading
  * `*_` needs a name, so OpenCode's own tools (`opencode_worktree_create`),
- * which have none before them, stay as they are.
+ * which have none before them, stay as they are (`opencode_worktree_list`).
  */
 const PACKAGE_TOOLS = PACKAGE_DOMAINS.map((domain) => `*_opencode_${domain}_*`)
 
@@ -161,6 +170,7 @@ export const EVERY_RUN: readonly Rule[] = [
     ...GIT_CONFIGURATION,
     ...OTHER_REPOSITORY,
     ...FORCED_DISCARD,
+    ...WORKTREE_CHANGES,
     ...PUBLISHING,
   ]),
   ...rulesOf(ACTION.read, "deny", SECRET_FILES),
@@ -169,7 +179,9 @@ export const EVERY_RUN: readonly Rule[] = [
   ...rulesOf(ACTION.shell, "deny", SECRET_FILES_BY_SHELL),
   ...rulesOf(ACTION.edit, "deny", GIT_PATHS),
   ...PACKAGE_TOOLS.flatMap((action) => rulesOf(action, "deny", [ANY_RESOURCE])),
-  ...rulesOf(ACTION.sessionMove, "deny", [ANY_RESOURCE]),
+  ...[ACTION.sessionMove, ACTION.worktreeCreate, ACTION.worktreeRemove].flatMap((action) =>
+    rulesOf(action, "deny", [ANY_RESOURCE]),
+  ),
 ]
 
 /** The git commands that write, denied for a read-only run. The shell stays open for the rest, as under OpenCode's own `plan` agent. */
