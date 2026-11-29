@@ -68,6 +68,9 @@ config_schema:
   allowed_providers:
     type: list
     description: The providers a caller may name a model of when it starts a run, by id as OpenCode lists them. Unset, a caller can name no model; a role's own model and alternate need no entry.
+  caller_models:
+    type: list
+    description: The models the calling agent answers with, each with or without its provider. A run is refused on one of them unless its role says caller_model allow; unset, nothing is refused. Hermes adds the conversation's own model by itself.
   language:
     description: The language of the approval card, such as ja. Defaults to Hermes's display language, else English.
   require_plugins:

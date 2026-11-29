@@ -44,7 +44,7 @@ export {
   type Roles,
 } from "./role"
 export { MAX_ACTION_PATTERN, MAX_NEVER_APPROVE, neverApproveOf } from "./request/options"
-export { MAX_ALLOWED_PROVIDERS, allowedProvidersOf } from "./service/options"
+export { MAX_ALLOWED_PROVIDERS, MAX_CALLER_MODELS, allowedProvidersOf, callerModelsOf } from "./service/options"
 export {
   BINDING_KEY,
   BINDING_VERSION,

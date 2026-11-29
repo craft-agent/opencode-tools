@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test"
 import { ToolError } from "../errors"
-import { MAX_ALLOWED_PROVIDERS, allowedProvidersOf } from "./options"
+import { MAX_ALLOWED_PROVIDERS, MAX_CALLER_MODELS, allowedProvidersOf, callerModelsOf } from "./options"
 import { MAX_ID } from "./schemas"
 
 function invalidWith(run: () => unknown, message: string): void {
@@ -56,6 +56,54 @@ describe("allowedProvidersOf", () => {
     invalidWith(
       () => allowedProvidersOf({ allowed_providers: ["acme", bad] }),
       `Setting "allowed_providers", entry 2, must be non-empty text without control characters, at most ${MAX_ID} characters.`,
+    )
+  })
+})
+
+describe("callerModelsOf", () => {
+  test("unset gives none", () => {
+    expect(callerModelsOf(undefined)).toEqual([])
+    expect(callerModelsOf({})).toEqual([])
+  })
+
+  test("a list is returned trimmed, in order, without duplicates", () => {
+    expect(callerModelsOf({ caller_models: ["  acme/model-2  ", "model-1", "acme/model-2"] })).toEqual([
+      "acme/model-2",
+      "model-1",
+    ])
+  })
+
+  test("accepts the most names and the longest name", () => {
+    const full = Array.from({ length: MAX_CALLER_MODELS }, (_, index) => `model-${index}`)
+    expect(callerModelsOf({ caller_models: full })).toHaveLength(MAX_CALLER_MODELS)
+    const long = "a".repeat(MAX_ID)
+    expect(callerModelsOf({ caller_models: [long] })).toEqual([long])
+  })
+
+  test.each([["text"], [3], [["acme", 1]], [{ a: 1 }]])("refuses %p, which is not a list of text", (value) => {
+    invalidWith(
+      () => callerModelsOf({ caller_models: value } as never),
+      `Setting "caller_models" must be a list of model names.`,
+    )
+  })
+
+  test("refuses more names than the limit", () => {
+    const names = Array.from({ length: MAX_CALLER_MODELS + 1 }, (_, index) => `model-${index}`)
+    invalidWith(
+      () => callerModelsOf({ caller_models: names }),
+      `Setting "caller_models" has 21 model names; at most 20 are allowed.`,
+    )
+  })
+
+  test.each([
+    ["an empty name", ""],
+    ["a blank name", "   "],
+    ["a name that is too long", "a".repeat(MAX_ID + 1)],
+    ["a name with a control character", "a\nb"],
+  ])("refuses %s, naming its position", (_name, bad) => {
+    invalidWith(
+      () => callerModelsOf({ caller_models: ["model-1", bad] }),
+      `Setting "caller_models", entry 2, must be non-empty text without control characters, at most ${MAX_ID} characters.`,
     )
   })
 })

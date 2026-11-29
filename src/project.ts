@@ -1,10 +1,12 @@
 import {
   MAX_ALLOWED_PROVIDERS,
+  MAX_CALLER_MODELS,
   MAX_NEVER_APPROVE,
   MAX_WAIT_SECONDS,
   MIN_WAIT_SECONDS,
   SERVICE_ENV,
   allowedProvidersOf,
+  callerModelsOf,
   consumerRulesOf,
   neverApproveOf,
   noteOf,
@@ -41,6 +43,7 @@ export const PROJECT = {
     protected_dirs: { type: "paths", max: 50 },
     worktree_root: "path",
     allowed_providers: { type: "list", max: MAX_ALLOWED_PROVIDERS },
+    caller_models: { type: "list", max: MAX_CALLER_MODELS },
   } as Readonly<Record<string, OptionSpec>>,
   /** Checks what the package's own settings hold, when they are read: a role that breaks its shape is refused there. */
   checkOptions(options: ToolOptions): void {
@@ -52,6 +55,7 @@ export const PROJECT = {
     protectedDirsOf(options)
     worktreeRootOf(options, {})
     allowedProvidersOf(options)
+    callerModelsOf(options)
   },
   /** The environment variables the tools read besides the settings, which Codex forwards to the server after them. */
   toolVariables: [...SERVICE_ENV, "SSH_AUTH_SOCK"] as readonly string[],
