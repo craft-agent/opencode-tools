@@ -15,6 +15,7 @@ from .approval import (
     run_arguments,
 )
 from .caller import caller_flags
+from .caller_model import CallerModels
 from .context import PluginContext
 from .listing import READ_CLASS, ToolInfo
 from . import project
@@ -66,10 +67,12 @@ def make_handler(
     guard: Guard | None = None,
     *,
     timeout: float = call_timeout(project.DEFAULT_WAIT_SECONDS),
+    caller_models: CallerModels | None = None,
 ) -> Callable[..., str]:
     """The handler Hermes calls for one tool: it takes the arguments as one dict and never raises.
 
-    The command line is ended after ``timeout`` seconds.
+    The command line is ended after ``timeout`` seconds. With ``caller_models``, the model the
+    call's session answers with is added to the flags.
 
     The pin the pin hook set (``PIN_ARGUMENT``) is taken out of the arguments and, when it is a
     pin, passed to ``run`` as ``--pin``; anything else runs as if there were none.
@@ -80,8 +83,9 @@ def make_handler(
             if guard is not None and (refused := guard()) is not None:
                 return error_result(refused or GUARD_FAILED_TEXT)
             pin = parse_pin(args.get(PIN_ARGUMENT))
+            run_flags = flags if caller_models is None else caller_models.flags(flags, kwargs)
             result = runtime.run(
-                ["run", tool_id, "--cwd", agent_cwd(), *flags, *caller_flags(kwargs), *([f"--pin={pin}"] if pin else [])],
+                ["run", tool_id, "--cwd", agent_cwd(), *run_flags, *caller_flags(kwargs), *([f"--pin={pin}"] if pin else [])],
                 stdin=json.dumps(run_arguments(args)),
                 timeout=timeout,
             )
@@ -106,6 +110,7 @@ def register_tools(
     guard: Guard | None = None,
     *,
     timeout: float = call_timeout(project.DEFAULT_WAIT_SECONDS),
+    caller_models: CallerModels | None = None,
 ) -> None:
     """Register each listed tool under its own ID, grouped in one Hermes toolset per package toolset."""
     toolset_emoji = TOOLSET_EMOJI if emoji is None else emoji
@@ -115,7 +120,12 @@ def register_tools(
             toolset=TOOLSET_PREFIX + tool.toolset.replace("_", "-"),
             schema={"name": tool.id, "description": tool.description, "parameters": tool.input_schema},
             handler=make_handler(
-                runtime, tool.id, flags, guard if tool.write_class != READ_CLASS else None, timeout=timeout
+                runtime,
+                tool.id,
+                flags,
+                guard if tool.write_class != READ_CLASS else None,
+                timeout=timeout,
+                caller_models=caller_models,
             ),
             emoji=toolset_emoji.get(tool.toolset, ""),
             description=tool.title,

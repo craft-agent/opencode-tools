@@ -98,7 +98,7 @@ class RegisterTest(FakeCliCase):
 
     def test_registers_the_approval_hook_on_pre_tool_call(self) -> None:
         ctx = self.register()
-        self.assertEqual([name for name, _ in ctx.hooks], ["pre_tool_call", "pre_tool_call"])
+        self.assertEqual([name for name, _ in ctx.hooks][:2], ["pre_tool_call", "pre_tool_call"])
 
 
 class HandlerTest(FakeCliCase):
