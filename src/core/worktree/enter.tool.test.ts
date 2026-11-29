@@ -19,7 +19,7 @@ afterEach(cleanup)
 const BRANCH = "feature/one"
 
 describe("the spec", () => {
-  test("is opencode_worktree_enter, an add tool of the worktree toolset, registered last", () => {
+  test("is opencode_worktree_enter, an add tool of the worktree toolset, registered before leave", () => {
     expect(tool.id).toBe("opencode_worktree_enter")
     expect(tool.title).toBe("Enter a worktree")
     expect(tool.intent).toBe("About to enter a worktree")
@@ -32,7 +32,7 @@ describe("the spec", () => {
       openWorldHint: true,
     })
     expect(() => defineTool(tool)).not.toThrow()
-    expect(ALL_TOOLS.at(-1)).toBe(tool)
+    expect(ALL_TOOLS.at(-2)).toBe(tool)
     expect(tool.bounds).toBeUndefined()
   })
 
@@ -40,7 +40,10 @@ describe("the spec", () => {
     const toolsets = { names: PROJECT.toolsets, defaults: PROJECT.defaultToolsets }
     const all = ALL_TOOLS as ToolSpec[]
     expect(selectTools(all, {}, toolsets)).not.toContain(tool)
-    expect(selectTools(all, { toolsets: ["worktree"] }, toolsets)).toEqual([tool])
+    expect(selectTools(all, { toolsets: ["worktree"] }, toolsets).map((spec) => spec.id)).toEqual([
+      "opencode_worktree_enter",
+      "opencode_worktree_leave",
+    ])
     expect(selectTools(all, { toolsets: "all" }, toolsets)).toContain(tool)
     expect(selectTools(all, { toolsets: ["worktree"], read_only: true }, toolsets)).toEqual([])
   })
