@@ -42,7 +42,8 @@ const MODEL = { providerID: "acme", id: "model-1" }
 /** The title of every form the agent's question tool makes. */
 const QUESTIONS_TITLE = "Questions"
 
-function assistantOf(session: FakeSession, now: number): SessionMessageAssistant {
+/** An assistant message of `session` at `now`, as every played one is: its agent and model, no content, not completed. */
+export function assistantOf(session: FakeSession, now: number): SessionMessageAssistant {
   return {
     id: nextMessageId(session),
     time: { created: now },
