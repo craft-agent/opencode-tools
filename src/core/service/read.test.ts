@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test"
-import { annotations, selectTools } from "../tool"
+import { annotations, selectTools, type ToolOptions } from "../tool"
 import { MIN_SERVICE_VERSION } from "./version"
 import { opencodeServiceRead } from "./read"
 import { MAX_ID, MAX_NAME } from "./schemas"
@@ -35,9 +35,10 @@ describe("status", () => {
       service_started: false,
       version: MIN_SERVICE_VERSION,
       roles: [
-        { name: "plan", agent: "plan", policy: "read-only", model: null },
-        { name: "build", agent: "build", policy: "write", model: null },
+        { name: "plan", agent: "plan", policy: "read-only", model: null, alternate: null, caller_model: "refuse" },
+        { name: "build", agent: "build", policy: "write", model: null, alternate: null, caller_model: "refuse" },
       ],
+      allowed_providers: [],
     })
     expect(service.requests.map((request) => request.path)).toEqual(["/api/info"])
   })
@@ -50,9 +51,35 @@ describe("status", () => {
       },
     })
     expect((await read({ method: "status" }, ctx)).roles).toEqual([
-      { name: "zeta", agent: "plan", policy: "read-only", model: "acme/model-1#high" },
-      { name: "alpha", agent: "build", policy: "write", model: null },
+      {
+        name: "zeta",
+        agent: "plan",
+        policy: "read-only",
+        model: "acme/model-1#high",
+        alternate: null,
+        caller_model: "refuse",
+      },
+      { name: "alpha", agent: "build", policy: "write", model: null, alternate: null, caller_model: "refuse" },
     ])
+  })
+
+  test("reads the alternate and the caller_model of a role, and the allowed providers", async () => {
+    const review = { agent: "plan", policy: "read-only", alternate: "globex/model-2#low", caller_model: "allow" }
+    const { ctx } = setup({
+      ctx: { options: { roles: { review }, allowed_providers: [" acme ", "globex", "acme"] } as ToolOptions },
+    })
+    const result = await read({ method: "status" }, ctx)
+    expect(result.roles).toEqual([
+      {
+        name: "review",
+        agent: "plan",
+        policy: "read-only",
+        model: null,
+        alternate: "globex/model-2#low",
+        caller_model: "allow",
+      },
+    ])
+    expect(result.allowed_providers).toEqual(["acme", "globex"])
   })
 
   test("works from the directory the tools are installed in", async () => {
@@ -97,7 +124,6 @@ describe("an argument mistake starts no service and sends no request", () => {
       { method, ...extra },
       `${name} is not an argument of ${method}.`,
     ]),
-    ["a missing provider", { method: "models" }, "provider is required by models."],
     ["a missing role", { method: "ready" }, "role is required by ready."],
     [
       "a model that is not written <provider>/<model>",

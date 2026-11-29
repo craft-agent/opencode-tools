@@ -1,5 +1,5 @@
 import { z } from "zod"
-import type { Role, Roles } from "../role"
+import { CALLER_MODEL_VALUES, type Role, type Roles } from "../role"
 import type { ModelRef } from "./resolve"
 
 /** The methods of `opencode_service_read`, in the order the schema lists them; a method is added here, in `arguments.ts`, in `CheckedCall` and in the dispatch of `read.ts`. */
@@ -61,7 +61,9 @@ export const serviceReadInput = z.object({
     .min(1)
     .max(MAX_ID)
     .optional()
-    .describe("Method `models`, required there: a provider's id as `providers` lists it."),
+    .describe(
+      "Method `models`: a provider's id as `providers` lists it; left out, the models a start can name are listed.",
+    ),
   match: z
     .string()
     .min(1)
@@ -88,7 +90,19 @@ const roleSchema = z.object({
   name: z.string(),
   agent: z.string().describe("The OpenCode agent the role runs."),
   policy: z.enum(policies),
-  model: z.string().nullable().describe("The role's model written `<provider>/<model>`; null when it names none."),
+  model: z
+    .string()
+    .nullable()
+    .describe(
+      "The role's model written `<provider>/<model>`, with `#<variant>` when it has one; null when it names none.",
+    ),
+  alternate: z
+    .string()
+    .nullable()
+    .describe("The model to name when the role's model is refused for a limit; null when the role has none."),
+  caller_model: z
+    .enum(CALLER_MODEL_VALUES)
+    .describe("Whether a run under the role may use the model its caller answers with."),
 })
 
 const agentSchema = z.object({
@@ -108,8 +122,10 @@ const providerSchema = z.object({
 
 const modelSchema = z.object({
   id: z.string().describe("The model's id, the `<model>` of `<provider>/<model>`."),
+  provider: z.string().describe("The model's provider, the `<provider>` of `<provider>/<model>`."),
   name: z.string(),
   status: z.string().describe("`active`, `beta`, `alpha` or `deprecated`."),
+  tools: z.boolean().describe("False for a model that cannot call tools: no run starts on it."),
   variants: z.array(z.string()).describe(`The ids of the model's variants, at most ${MAX_VARIANTS}.`),
 })
 
@@ -126,6 +142,12 @@ export const serviceReadOutput = z.object({
     .array(roleSchema)
     .optional()
     .describe("Method `status`: the roles a run can start under, in the order they are configured."),
+  allowed_providers: z
+    .array(z.string())
+    .optional()
+    .describe(
+      "Methods `status` and `models`: the providers a caller may name a model of, as the `allowed_providers` setting holds them; empty when a caller can name none.",
+    ),
   directory: z
     .string()
     .optional()
@@ -138,11 +160,16 @@ export const serviceReadOutput = z.object({
     .array(providerSchema)
     .optional()
     .describe("Method `providers`: the providers the service can use in the directory."),
-  provider: z.string().optional().describe("Method `models`: the provider whose models are listed."),
+  provider: z
+    .string()
+    .optional()
+    .describe("Method `models`: the provider whose models are listed, when one was given."),
   models: z
     .array(modelSchema)
     .optional()
-    .describe("Method `models`: the provider's models, newest first, that match `match` when it is given."),
+    .describe(
+      "Method `models`: the provider's models, or the models a start can name, in the service's order, that match `match` when it is given.",
+    ),
   total: z
     .number()
     .optional()
@@ -168,10 +195,16 @@ export type ServiceReadOutput = z.infer<typeof serviceReadOutput>
  * resolved: nothing about it can be refused once the service is connected.
  */
 export type CheckedCall =
-  | { method: "status"; roles: Roles }
+  | { method: "status"; roles: Roles; allowedProviders: readonly string[] }
   | { method: "agents"; directory: string }
   | { method: "providers"; directory: string }
-  | { method: "models"; directory: string; provider: string; match?: string }
+  | {
+      method: "models"
+      directory: string
+      provider?: string
+      match?: string
+      allowedProviders: readonly string[]
+    }
   | {
       method: "ready"
       directory: string
