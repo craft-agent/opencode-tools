@@ -5,8 +5,17 @@ import type { ToolOptions } from "./tool"
 /** What a run may change. */
 export type Policy = "read-only" | "write"
 
-/** A name for an agent and a policy, with an optional model and note. */
-export type Role = { agent: string; policy: Policy; model?: string; note?: string }
+/** A name for an agent and a policy, with an optional model, alternate and note. */
+export type Role = {
+  agent: string
+  policy: Policy
+  model?: string
+  /** A second model, written as `model` is, for when the first is refused for a limit. */
+  alternate?: string
+  /** Present when the role's `caller_model` is `allow`: a run under it may use the model its caller answers with. */
+  allowsCallerModel?: true
+  note?: string
+}
 
 export type Roles = Readonly<Record<string, Role>>
 
@@ -21,7 +30,9 @@ export const MAX_ROLES = 20
 
 const ROLE_NAME_PATTERN = /^[a-z][a-z0-9_]{0,23}$/
 const MAX_NOTE_LENGTH = 2000
-const ROLE_KEYS = ["agent", "policy", "model", "note"]
+const ROLE_KEYS = ["agent", "policy", "model", "alternate", "caller_model", "note"]
+/** The values of a role's `caller_model`; `refuse` when it is left out. */
+export const CALLER_MODEL_VALUES = ["refuse", "allow"] as const
 /** Every policy, in the order the settings name them. */
 export const POLICIES: readonly Policy[] = ["read-only", "write"]
 const VARIANT_SEPARATOR = "#"
@@ -77,14 +88,24 @@ function roleOf(name: string, value: unknown): Role {
   if (!isPlainObject(value)) throw invalid(`Role ${label} must be an object with an agent and a policy.`)
   const unknown = Object.keys(value).find((key) => !ROLE_KEYS.includes(key))
   if (unknown !== undefined) {
-    throw invalid(`Role ${label} has an unknown key ${shown(unknown)}; use agent, policy, model or note.`)
+    throw invalid(
+      `Role ${label} has an unknown key ${shown(unknown)}; use agent, policy, model, alternate, caller_model or note.`,
+    )
   }
-  const { agent, policy, model, note } = value
+  const { agent, policy, model, alternate, caller_model: callerModel, note } = value
   if (typeof agent !== "string" || agent.trim() === "") throw invalid(`Role ${label} needs an agent.`)
   const checkedPolicy = POLICIES.find((candidate) => candidate === policy)
   if (checkedPolicy === undefined) throw invalid(`Role ${label} needs a policy of "read-only" or "write".`)
   if (model !== undefined && (typeof model !== "string" || parseModel(model) === undefined)) {
     throw invalid(`Role ${label} has a model that is not written <provider>/<model> or <provider>/<model>#<variant>.`)
+  }
+  if (alternate !== undefined && (typeof alternate !== "string" || parseModel(alternate) === undefined)) {
+    throw invalid(
+      `Role ${label} has an alternate that is not written <provider>/<model> or <provider>/<model>#<variant>.`,
+    )
+  }
+  if (callerModel !== undefined && !CALLER_MODEL_VALUES.some((candidate) => candidate === callerModel)) {
+    throw invalid(`Role ${label} has a caller_model that is neither "refuse" nor "allow".`)
   }
   if (note !== undefined && (typeof note !== "string" || note.length > MAX_NOTE_LENGTH)) {
     throw invalid(`Role ${label} has a note that is not text of at most ${MAX_NOTE_LENGTH} characters.`)
@@ -94,6 +115,8 @@ function roleOf(name: string, value: unknown): Role {
     agent: agent.trim(),
     policy: checkedPolicy,
     ...(typeof model === "string" && { model: model.trim() }),
+    ...(typeof alternate === "string" && { alternate: alternate.trim() }),
+    ...(callerModel === "allow" && { allowsCallerModel: true as const }),
     ...(trimmedNote !== "" && { note: trimmedNote }),
   }
 }

@@ -16,7 +16,7 @@ function refusal(value: unknown): string {
 }
 
 const one = (role: unknown, name = "r") => refusal({ [name]: role })
-const valid = { agent: "a", policy: "write" }
+const valid = { agent: "a", policy: "write" } as const
 
 describe("defaults", () => {
   test("no roles, or none given, are the two default roles", () => {
@@ -81,10 +81,24 @@ describe("a role's shape", () => {
   })
 
   test("refuses an unknown key, cut to 40 characters", () => {
-    expect(one({ ...valid, extra: 1 })).toBe('Role "r" has an unknown key "extra"; use agent, policy, model or note.')
+    expect(one({ ...valid, extra: 1 })).toBe(
+      'Role "r" has an unknown key "extra"; use agent, policy, model, alternate, caller_model or note.',
+    )
     const key = "k".repeat(60)
     expect(one({ ...valid, [key]: 1 })).toBe(
-      `Role "r" has an unknown key "${key.slice(0, 40)}"; use agent, policy, model or note.`,
+      `Role "r" has an unknown key "${key.slice(0, 40)}"; use agent, policy, model, alternate, caller_model or note.`,
+    )
+  })
+
+  test.each(["a", "/b", "a/", "a/b#", "a /b", "", 1, null])("refuses the alternate %j", (alternate) => {
+    expect(one({ ...valid, alternate })).toBe(
+      'Role "r" has an alternate that is not written <provider>/<model> or <provider>/<model>#<variant>.',
+    )
+  })
+
+  test.each(["", "Allow", "yes", 1, null, true])("refuses the caller_model %j", (callerModel) => {
+    expect(one({ ...valid, caller_model: callerModel })).toBe(
+      'Role "r" has a caller_model that is neither "refuse" nor "allow".',
     )
   })
 
@@ -131,6 +145,20 @@ describe("what is stored", () => {
       s: { agent: "b", policy: "write" },
     })
     expect("note" in rolesOf(roles({ s: { ...valid, note: " " } })).s!).toBe(false)
+  })
+
+  test("keeps a trimmed alternate, with or without a model, and `allow` as allowsCallerModel", () => {
+    expect(
+      rolesOf(
+        roles({
+          r: { ...valid, model: "acme/model-1", alternate: " globex/model-2#high ", caller_model: "allow" },
+          s: { ...valid, alternate: "acme/model-2", caller_model: "refuse" },
+        }),
+      ),
+    ).toEqual({
+      r: { ...valid, model: "acme/model-1", alternate: "globex/model-2#high", allowsCallerModel: true },
+      s: { ...valid, alternate: "acme/model-2" },
+    })
   })
 
   test("allows a note of 2000 characters", () => {
