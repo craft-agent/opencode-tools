@@ -5,6 +5,8 @@ import { SESSION_NOT_FOUND } from "../service/errors"
 import type { SessionEntry } from "../service/reply"
 import { formsOf, newestInboxOf, permissionsOf } from "../service/reply.run"
 import type { ToolContext } from "../tool"
+import { beforeMoves, restsOnMove, type SessionView } from "./moved"
+import { newestMessages } from "./read.page"
 import type { Roster } from "./roster"
 import { needsInbox, runState, type StateResult } from "./state"
 import { sessionIfThere } from "./tree"
@@ -83,12 +85,18 @@ async function requestsOf(service: ServiceConnection, sessionID: string, own: bo
   return own ? read() : unlessGone(read, [])
 }
 
+/** The session as it was before the moves the tools made, read from its newest messages. */
+async function viewBeforeMoves(service: ServiceConnection, session: SessionEntry): Promise<SessionView> {
+  return beforeMoves(session, await newestMessages(service, session.id)).view
+}
+
 /**
  * Looks at a run: which of its sessions the service is running (the roster
  * must have been refreshed), what each of them is paused on, and, only where
  * nothing else settles the state, its own session's inbox. The run's own
  * session is read again only when nothing of the run is active and it was not
- * read just now.
+ * read just now. A session that rests on a move the tools made is read as it
+ * was before the move.
  */
 export async function observeRun(
   service: ServiceConnection,
@@ -112,11 +120,12 @@ export async function observeRun(
   const requests = (await Promise.all(asked.map((id) => requestsOf(service, id, id === root.id)))).flat()
   const waiting = requests.length > 0
 
-  const facts = { session: current, waiting, active }
+  const session = !active && restsOnMove(current) ? await viewBeforeMoves(service, current) : current
+  const facts = { session, waiting, active }
   const inboxCreated = needsInbox(facts)
     ? newestInboxOf(
         await service.client.session.inbox.list({ sessionID: root.id }),
-        current.time.busy === undefined ? PROMPT_ITEM : undefined,
+        session.time.busy === undefined ? PROMPT_ITEM : undefined,
       )
     : undefined
   const state = runState({
