@@ -67,6 +67,8 @@ approval, listing, plugin, project, runtime, settings, skills, tools = (
 
 caller = importlib.import_module(f"{ROOT_NAME}.{IMPL}.caller")
 card = importlib.import_module(f"{ROOT_NAME}.{IMPL}.card")
+notice = importlib.import_module(f"{ROOT_NAME}.{IMPL}.notice")
+notifier = importlib.import_module(f"{ROOT_NAME}.{IMPL}.notifier")
 refusal = importlib.import_module(f"{ROOT_NAME}.{IMPL}.refusal")
 required = importlib.import_module(f"{ROOT_NAME}.{IMPL}.required")
 route = importlib.import_module(f"{ROOT_NAME}.{IMPL}.route")
@@ -128,8 +130,10 @@ class StubContext:
         profile_name: Any = None,
         surface: Any = None,
         delegated_child: Any = None,
+        inject: Any = None,
     ) -> None:
         self.config = config or {}
+        self.injected: list[tuple[str, str | None]] = []
         self.tools: dict[str, dict[str, Any]] = {}
         self.hooks: list[tuple[str, Any]] = []
         self.skills: list[tuple[str, Path, str]] = []
@@ -139,6 +143,13 @@ class StubContext:
             self.session_surface = lambda: surface
         if delegated_child is not None:
             self.in_delegated_child = lambda: delegated_child
+        if inject is not None:
+
+            def inject_message(content: str, role: str = "user", *, session_key: str | None = None, origin: Any = None) -> Any:
+                self.injected.append((content, session_key))
+                return inject(content) if callable(inject) else inject
+
+            self.inject_message = inject_message
         if loaded is not None:
             self.loaded = loaded
             self.has_plugin_calls: list[str] = []
