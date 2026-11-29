@@ -1,5 +1,11 @@
 import { describe, expect, test } from "bun:test"
-import { OpenCode, isConflictError, isSessionNotFoundError, type OpenCodeClient } from "@opencode/client"
+import {
+  OpenCode,
+  isConflictError,
+  isSessionNotFoundError,
+  type OpenCodeClient,
+  type SessionListOutput,
+} from "@opencode/client"
 import { FAKE_ENDPOINT, createFakeService, fakeChild, fakeRuntime, fakeSession, type FakeService } from "./testing"
 
 function clientOf(service: FakeService): OpenCodeClient {
@@ -82,7 +88,7 @@ describe("the fake service's sessions", () => {
     expect(await ids({ parentID: null })).toEqual([root.id, parent.id])
     expect(await ids({ parentID: parent.id })).toEqual([child.id])
     expect(await ids({ limit: 1 })).toEqual([root.id])
-    expect((await client.session.list()).cursor).toEqual({})
+    expect((await client.session.list()).cursor.next).toBeString()
   })
 
   test("an update replaces the whole value it carries and leaves the others", async () => {
@@ -168,6 +174,82 @@ describe("the fake service's sessions", () => {
   test("the runtime shares the service's clock", () => {
     const service = createFakeService()
     expect(fakeRuntime(service).clock).toBe(service.clock)
+  })
+})
+
+describe("the fake service's session lists", () => {
+  const NO_PAGE = { previous: null, next: null }
+
+  /** A service with sessions `ses_0`, `ses_1`, … in the default directory, each updated a tick after the one before. */
+  async function seeded(count: number) {
+    const service = createFakeService()
+    const client = clientOf(service)
+    for (let index = 0; index < count; index += 1) {
+      service.clock.now += 1
+      await client.session.create({ id: `ses_${index}` })
+    }
+    return { service, client }
+  }
+  const idsOf = (page: SessionListOutput) => page.data.map((session) => session.id)
+
+  test("order asc lists the oldest update first, with the ties in the reverse of their default order", async () => {
+    const { service, client } = await seeded(2)
+    service.clock.now += 1
+    await client.session.create({ id: "ses_tie_a" })
+    await client.session.create({ id: "ses_tie_b" })
+    expect(idsOf(await client.session.list())).toEqual(["ses_tie_a", "ses_tie_b", "ses_1", "ses_0"])
+    expect(idsOf(await client.session.list({ order: "desc" }))).toEqual(["ses_tie_a", "ses_tie_b", "ses_1", "ses_0"])
+    expect(idsOf(await client.session.list({ order: "asc" }))).toEqual(["ses_0", "ses_1", "ses_tie_b", "ses_tie_a"])
+  })
+
+  test("archived true lists only the archived sessions, archived false only the others, and neither both", async () => {
+    const { service, client } = await seeded(3)
+    fakeSession(service, "ses_1").time.archived = service.clock.now
+    expect(idsOf(await client.session.list({ archived: true }))).toEqual(["ses_1"])
+    expect(idsOf(await client.session.list({ archived: false }))).toEqual(["ses_2", "ses_0"])
+    expect(idsOf(await client.session.list())).toEqual(["ses_2", "ses_1", "ses_0"])
+  })
+
+  test("a page that holds a session comes with a cursor, even the last, and an empty page with none", async () => {
+    const { client } = await seeded(2)
+    const exact = await client.session.list({ limit: 2 })
+    expect(idsOf(exact)).toEqual(["ses_1", "ses_0"])
+    expect(exact.cursor.next).toBeString()
+    const after = await client.session.list({ limit: 2, cursor: exact.cursor.next! })
+    expect(after).toEqual({ data: [], cursor: NO_PAGE })
+    expect((await clientOf(createFakeService()).session.list()).cursor).toEqual(NO_PAGE)
+  })
+
+  test("a cursor brings the directory, the parent and the archived filter it was made with, over those of the next request", async () => {
+    const { service, client } = await seeded(3)
+    await client.session.create({ id: "ses_other", location: { directory: OTHER_DIRECTORY } })
+    await client.session.create({ id: "ses_child", parentID: "ses_0" })
+    fakeSession(service, "ses_0").time.archived = service.clock.now
+    const first = await client.session.list({ directory: DEFAULT_DIRECTORY, parentID: null, archived: false, limit: 1 })
+    expect(idsOf(first)).toEqual(["ses_2"])
+    const next = await client.session.list({
+      directory: OTHER_DIRECTORY,
+      parentID: "ses_0",
+      archived: true,
+      cursor: first.cursor.next!,
+      limit: 5,
+    })
+    expect(idsOf(next)).toEqual(["ses_1"])
+  })
+
+  test("a cursor keeps the order it was made with, whatever order the next request names", async () => {
+    const { client } = await seeded(4)
+    const first = await client.session.list({ order: "asc", limit: 1 })
+    expect(idsOf(first)).toEqual(["ses_0"])
+    expect(idsOf(await client.session.list({ cursor: first.cursor.next!, limit: 2 }))).toEqual(["ses_1", "ses_2"])
+    expect(idsOf(await client.session.list({ cursor: first.cursor.next!, order: "desc", limit: 1 }))).toEqual(["ses_1"])
+  })
+
+  test("a request with a cursor still has its own limit", async () => {
+    const { client } = await seeded(5)
+    const first = await client.session.list({ limit: 3 })
+    expect(idsOf(await client.session.list({ cursor: first.cursor.next!, limit: 1 }))).toEqual(["ses_1"])
+    expect(idsOf(await client.session.list({ cursor: first.cursor.next! }))).toEqual(["ses_1", "ses_0"])
   })
 })
 

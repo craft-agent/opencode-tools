@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test"
-import { OpenCode, type OpenCodeClient } from "@opencode/client"
+import { OpenCode, type OpenCodeClient, type SessionMessagesResponse } from "@opencode/client"
 import {
   FAKE_ENDPOINT,
   createFakeService,
@@ -49,7 +49,7 @@ describe("the fake service's messages", () => {
     expect(await types({ order: "asc" })).toEqual(["user", "assistant", "assistant", "idle"])
     expect(await types({ order: "desc", limit: 2 })).toEqual(["idle", "assistant"])
     expect(await types({ type: "assistant", limit: 1 })).toEqual(["assistant"])
-    expect((await client.message.list({ sessionID: id })).cursor).toEqual({})
+    expect((await client.message.list({ sessionID: id })).cursor.next).toBeString()
   })
 
   test("one message is read by its id, and a message the session lacks is a MessageNotFoundError", async () => {
@@ -112,7 +112,9 @@ describe("the fake service's pending requests and diff", () => {
 })
 
 describe("the fake service's paging", () => {
-  test("a list that has more sessions than its limit gives a cursor, which the next request follows", async () => {
+  const NO_PAGE = { previous: null, next: null }
+
+  test("a page of sessions gives a cursor, which the next request follows to the empty page that ends the list", async () => {
     const service = createFakeService()
     const client = clientOf(service)
     for (let index = 0; index < 5; index += 1) {
@@ -126,8 +128,108 @@ describe("the fake service's paging", () => {
     expect(second.data.map((session) => session.id)).toEqual(["ses_2", "ses_1"])
     const third = await client.session.list({ limit: 2, cursor: second.cursor.next! })
     expect(third.data.map((session) => session.id)).toEqual(["ses_0"])
-    expect(third.cursor).toEqual({})
-    expect((await client.session.list({ limit: 5 })).cursor).toEqual({})
+    expect(third.cursor.next).toBeString()
+    const fourth = await client.session.list({ limit: 2, cursor: third.cursor.next! })
+    expect(fourth).toEqual({ data: [], cursor: NO_PAGE })
+    expect((await client.session.list({ limit: 5 })).cursor.next).toBeString()
+  })
+
+  describe("of messages", () => {
+    /** A session with four messages, oldest first: the user's, two replies and the end. */
+    async function played() {
+      const service = createFakeService()
+      const client = clientOf(service)
+      const id = await started(client)
+      fakeReply(service, id, "one")
+      fakeReply(service, id, "two")
+      fakeEnd(service, id, "succeeded")
+      return { service, client, id }
+    }
+    const typesOf = (page: SessionMessagesResponse) => page.data.map((message) => message.type)
+
+    test("a page that holds a message comes with a cursor, and following them to the end reads every message once", async () => {
+      const { service, client, id } = await played()
+      const ids: string[] = []
+      let cursor: string | undefined
+      let pages = 0
+      for (;;) {
+        const page = await client.message.list({ sessionID: id, limit: 2, ...(cursor !== undefined && { cursor }) })
+        pages += 1
+        ids.push(...page.data.map((message) => message.id))
+        if (page.data.length === 0) {
+          expect(page.cursor).toEqual(NO_PAGE)
+          break
+        }
+        expect(page.cursor.next).toBeString()
+        cursor = page.cursor.next!
+      }
+      expect(pages).toBe(3)
+      expect(ids).toEqual(
+        fakeSession(service, id)
+          .messages.map((message) => message.id)
+          .reverse(),
+      )
+    })
+
+    test("a cursor keeps the order it was made with and not the type, which each request names", async () => {
+      const { client, id } = await played()
+      const oldest = await client.message.list({ sessionID: id, order: "asc", limit: 1 })
+      expect(typesOf(oldest)).toEqual(["user"])
+      expect(typesOf(await client.message.list({ sessionID: id, cursor: oldest.cursor.next! }))).toEqual([
+        "assistant",
+        "assistant",
+        "idle",
+      ])
+      const assistant = await client.message.list({ sessionID: id, type: "assistant", limit: 1 })
+      expect(typesOf(assistant)).toEqual(["assistant"])
+      const rest = await client.message.list({ sessionID: id, cursor: assistant.cursor.next!, limit: 10 })
+      expect(typesOf(rest)).toEqual(["assistant", "assistant", "user"])
+      const onlyAssistant = await client.message.list({
+        sessionID: id,
+        cursor: assistant.cursor.next!,
+        type: "assistant",
+      })
+      expect(typesOf(onlyAssistant)).toEqual(["assistant"])
+    })
+
+    test("the type is applied before the page is cut", async () => {
+      const { client, id } = await played()
+      const first = await client.message.list({ sessionID: id, type: "assistant", limit: 1 })
+      const second = await client.message.list({
+        sessionID: id,
+        type: "assistant",
+        limit: 1,
+        cursor: first.cursor.next!,
+      })
+      const third = await client.message.list({
+        sessionID: id,
+        type: "assistant",
+        limit: 1,
+        cursor: second.cursor.next!,
+      })
+      expect([first, second].map((page) => page.data[0]!.type)).toEqual(["assistant", "assistant"])
+      expect(third).toEqual({ data: [], cursor: NO_PAGE })
+    })
+
+    test("a cursor together with an order is an InvalidCursorError with status 400", async () => {
+      const { client, id } = await played()
+      const page = await client.message.list({ sessionID: id, limit: 1 })
+      const error = await client.message
+        .list({ sessionID: id, cursor: page.cursor.next!, order: "desc" })
+        .catch((e: unknown) => e)
+      expect(error).toMatchObject({ _tag: "InvalidCursorError", message: "Cursor cannot be combined with order" })
+    })
+
+    test("a limit above 200 is an InvalidRequestError naming the limit, and 200 is read", async () => {
+      const { client, id } = await played()
+      const error = await client.message.list({ sessionID: id, limit: 201 }).catch((e: unknown) => e)
+      expect(error).toMatchObject({
+        _tag: "InvalidRequestError",
+        message: 'Expected a value less than or equal to 200\n  at ["limit"]',
+        kind: "Query",
+      })
+      expect((await client.message.list({ sessionID: id, limit: 200 })).data).toHaveLength(4)
+    })
   })
 })
 

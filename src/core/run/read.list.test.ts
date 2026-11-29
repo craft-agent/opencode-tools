@@ -146,6 +146,9 @@ describe("list: paging and size", () => {
   function many(service: FakeService, count: number, prefix = "ses_") {
     for (let index = 0; index < count; index += 1) run(service, `${prefix}${String(index).padStart(4, "0")}`, index + 1)
   }
+  /** The requests for the service's top-level sessions. */
+  const pagesOf = (service: FakeService) =>
+    requestsTo(service, "/api/session").filter((request) => request.query.parentID === "null")
 
   test("follows the service's cursor over two pages, and says nothing of more when the list ended", async () => {
     const { service, ctx } = runSetup()
@@ -176,10 +179,45 @@ describe("list: paging and size", () => {
     expect(result).toMatchObject({ more: true, total: MAX_LIST_PAGES * LIST_PAGE_SIZE, truncated: true })
   })
 
-  test("is not more when the last page it may read is the last the service has", async () => {
+  test("says more when the pages it may read ran out on a full page, which the service gives a cursor", async () => {
     const { service, ctx } = runSetup()
     many(service, MAX_LIST_PAGES * LIST_PAGE_SIZE)
-    expect(await list(ctx)).not.toHaveProperty("more")
+    const result = await list(ctx)
+    expect(result).toMatchObject({ more: true, total: MAX_LIST_PAGES * LIST_PAGE_SIZE })
+    expect(pagesOf(service)).toHaveLength(MAX_LIST_PAGES)
+  })
+
+  test("says nothing of more when the last page it may read is not full", async () => {
+    const { service, ctx } = runSetup()
+    many(service, MAX_LIST_PAGES * LIST_PAGE_SIZE - 1)
+    const result = await list(ctx)
+    expect(result).not.toHaveProperty("more")
+    expect(pagesOf(service)).toHaveLength(MAX_LIST_PAGES)
+  })
+
+  test("makes one list request when the list fits one page", async () => {
+    const { service, ctx } = runSetup()
+    many(service, 3)
+    const result = await list(ctx)
+    expect(pagesOf(service)).toHaveLength(1)
+    expect(result).toMatchObject({ total: 3 })
+    expect(result).not.toHaveProperty("more")
+  })
+
+  test("makes a second list request, which comes back empty, when the list is exactly one full page", async () => {
+    const { service, ctx } = runSetup()
+    many(service, LIST_PAGE_SIZE)
+    const result = await list(ctx)
+    const pages = pagesOf(service)
+    expect(pages.map((request) => request.query.cursor)).toEqual([undefined, expect.any(String)])
+    expect(result).toMatchObject({ total: LIST_PAGE_SIZE })
+    expect(result).not.toHaveProperty("more")
+  })
+
+  test("makes one list request when there is no session at all", async () => {
+    const { service, ctx } = runSetup()
+    expect(await list(ctx)).toMatchObject({ total: 0 })
+    expect(pagesOf(service)).toHaveLength(1)
   })
 
   test("keeps within MAX_LIST_CHARS as JSON, counting what was left out", async () => {
