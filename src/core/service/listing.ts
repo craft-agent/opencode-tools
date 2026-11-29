@@ -16,6 +16,11 @@ export function listed<T>(entries: readonly T[]): { kept: T[]; truncated: boolea
   return { kept, truncated: kept.length < entries.length }
 }
 
+/** Whether a page of a list is its last: the service gives a cursor with every page that holds anything, so a list ends at a page shorter than was asked for, or at one with no cursor. */
+export function isLastPage(page: { count: number; next?: string }, limit: number): boolean {
+  return page.next === undefined || page.count < limit
+}
+
 /** Whether an id is short enough for a result to keep: a cut id could not be used in a later call. */
 export function idFits(id: string): boolean {
   return id.length <= MAX_ID || [...id].length <= MAX_ID

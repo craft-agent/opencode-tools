@@ -1,4 +1,5 @@
 import type { ToolSpec } from "./core"
+import { opencodeHistoryRead } from "./core/history/read.tool"
 import { opencodeInstructionRead } from "./core/instruction/read.tool"
 import { opencodeInstructionRemove } from "./core/instruction/remove.tool"
 import { opencodeInstructionSet } from "./core/instruction/set.tool"
@@ -29,4 +30,5 @@ export const ALL_TOOLS: ToolSpec[] = [
   opencodeInstructionRemove,
   opencodeWorktreeEnter,
   opencodeWorktreeLeave,
+  opencodeHistoryRead,
 ]

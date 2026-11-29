@@ -169,21 +169,46 @@ describe("a worktree with more sessions than a leave reads", () => {
     await movedNothing(setup, writes)
   })
 
+  /** The requests for the worktree's top-level sessions. */
+  const pagesOf = (setup: LeaveSetup) =>
+    requestsTo(setup.service, "/api/session").filter(
+      (request) => request.query.parentID === "null" && request.query.directory === setup.path,
+    )
+
   test("reads MAX_SESSION_PAGES pages of the worktree's sessions and no more", async () => {
     const setup = await enteredSetup()
     crowd(setup, READ)
     await failure(checkLeave(setup))
-    const pages = requestsTo(setup.service, "/api/session").filter(
-      (request) => request.query.parentID === "null" && request.query.directory === setup.path,
-    )
-    expect(pages).toHaveLength(MAX_SESSION_PAGES)
+    expect(pagesOf(setup)).toHaveLength(MAX_SESSION_PAGES)
   })
 
-  test("is not refused when the worktree holds exactly what a leave reads, and counts them all", async () => {
+  test("is not refused when the last page it reads is not full, and counts them all", async () => {
+    const setup = await enteredSetup()
+    crowd(setup, READ - 2)
+    await checkLeave(setup)
+    expect((await leave(setup)).left_behind).toBe(READ - 2)
+  })
+
+  test("is refused when the worktree holds exactly what a leave reads, since the last page it reads is full and has a cursor", async () => {
     const setup = await enteredSetup()
     crowd(setup, READ - 1)
+    expect((await failure(checkLeave(setup))).details).toEqual({ reason: "too_many_sessions" })
+    expect(pagesOf(setup)).toHaveLength(MAX_SESSION_PAGES)
+  })
+
+  test("reads one page when the worktree's sessions fit in it", async () => {
+    const setup = await enteredSetup()
+    crowd(setup, 2)
     await checkLeave(setup)
-    expect((await leave(setup)).left_behind).toBe(READ - 1)
+    expect(pagesOf(setup)).toHaveLength(1)
+  })
+
+  test("reads a second page, which comes back empty, when the worktree holds exactly one full page", async () => {
+    const setup = await enteredSetup()
+    crowd(setup, LIST_PAGE_SIZE - 1)
+    await checkLeave(setup)
+    expect(pagesOf(setup)).toHaveLength(2)
+    expect((await leave(setup)).left_behind).toBe(LIST_PAGE_SIZE - 1)
   })
 })
 

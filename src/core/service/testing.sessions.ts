@@ -36,6 +36,8 @@ import { FORK_ROUTES } from "./testing.fork"
 import { blankSession, startTurn } from "./testing.lifecycle"
 import { defaultModels, failUnrouted, modelOf, switchModel } from "./testing.models"
 import { defaultMoveState, MOVE_ROUTES, type FakeMoveState } from "./testing.move"
+import { filtersOf, ORDER_ASC, pageOf, readCursor } from "./testing.paging"
+import { statsReply } from "./testing.stats"
 import { TURN_ROUTES, type StopSession } from "./testing.turns"
 
 const HTTP_OK = 200
@@ -46,8 +48,8 @@ const HTTP_CONFLICT = 409
 const DEFAULT_LIST_LIMIT = 50
 /** What a `parentID` filter written as `null` reaches the service as. */
 const NULL_QUERY = "null"
-/** What the fake's cursor starts with: the rest is the offset of the next page, which only the fake understands. */
-const CURSOR_PREFIX = "offset:"
+/** The query parameters of a list that a cursor carries on to the next page. */
+const LIST_FILTERS = ["directory", "parentID", "archived", "order"]
 /** Ids descend from here, so a later session sorts before an earlier one. */
 const FIRST_ID_NUMBER = 99_999_999
 const ID_DIGITS = 8
@@ -108,6 +110,8 @@ export type FakeSessionState = FakeMoveState & {
   jobs: JobInfo[]
   /** Whether the job routes answer `404 {}`, as a service without them does. Default false. */
   jobsRefused: boolean
+  /** Whether the statistics route answers `404 {}`, as a service without it does. Default false. */
+  statsRefused: boolean
 }
 
 /** The initial session state. */
@@ -121,6 +125,7 @@ export function defaultSessionState(): FakeSessionState {
     entriesRefused: false,
     jobs: [],
     jobsRefused: false,
+    statsRefused: false,
   }
 }
 
@@ -232,19 +237,33 @@ export function createSessionRouter(state: FakeSessionState, env: SessionEnviron
     return ok({ data: report(session) } satisfies { data: SessionCreateOutput })
   }
 
+  /**
+   * The sessions newest update first, oldest first for `order=asc`, by
+   * `directory`, `parentID` and `archived`, at most `limit`. A page that holds
+   * a session comes with the cursor of the next, the last page too, and an
+   * empty page with none. A cursor carries the filters and the order of the
+   * request that made it, which win over those of the request that follows it;
+   * the `limit` is the request's. The cursor's `previous` on a non-empty page is
+   * not modelled.
+   */
   const list: Handler = ({ query }) => {
     const limit = query.limit === undefined ? DEFAULT_LIST_LIMIT : Number(query.limit)
-    const start = query.cursor?.startsWith(CURSOR_PREFIX) ? Number(query.cursor.slice(CURSOR_PREFIX.length)) : 0
+    const cursor = readCursor(query.cursor)
+    const filters = cursor?.filters ?? filtersOf(query, LIST_FILTERS)
     const matching = state.sessions
-      .filter((session) => query.directory === undefined || session.location.directory === query.directory)
+      .filter((session) => filters.directory === undefined || session.location.directory === filters.directory)
       .filter((session) => {
-        if (query.parentID === undefined) return true
-        return query.parentID === NULL_QUERY ? session.parentID === undefined : session.parentID === query.parentID
+        if (filters.parentID === undefined) return true
+        return filters.parentID === NULL_QUERY ? session.parentID === undefined : session.parentID === filters.parentID
       })
+      .filter(
+        (session) =>
+          filters.archived === undefined || (session.time.archived !== undefined) === (filters.archived === "true"),
+      )
       .sort((a, b) => b.time.updated - a.time.updated || a.id.localeCompare(b.id))
-    const data = matching.slice(start, start + limit).map(report)
-    const next = start + limit < matching.length ? `${CURSOR_PREFIX}${start + limit}` : undefined
-    return ok({ data, cursor: next === undefined ? {} : { next } } satisfies SessionListOutput)
+    if (filters.order === ORDER_ASC) matching.reverse()
+    const { data, cursor: next } = pageOf(matching, cursor?.offset ?? 0, limit, filters)
+    return ok({ data: data.map(report), cursor: next } satisfies SessionListOutput)
   }
 
   const update: SessionHandler = (session, { body }) => {
@@ -363,6 +382,11 @@ export function createSessionRouter(state: FakeSessionState, env: SessionEnviron
       pattern,
       withSession((session, call) => handler(session, call, stop, state)),
     ]),
+    [
+      "GET",
+      /^\/api\/experimental\/session\/stats$/,
+      ({ query }) => (state.statsRefused ? REFUSED : statsReply(state, query)),
+    ],
     ["GET", /^\/api\/experimental\/session\/([^/]+)\/instructions\/entries$/, entryRoute(entryList)],
     ["PUT", /^\/api\/experimental\/session\/([^/]+)\/instructions\/entries\/([^/]+)$/, entryRoute(entryPut)],
     ["DELETE", /^\/api\/experimental\/session\/([^/]+)\/instructions\/entries\/([^/]+)$/, entryRoute(entryRemove)],

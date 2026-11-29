@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test"
-import { idFits, listed } from "./listing"
+import { idFits, isLastPage, listed } from "./listing"
 import { MAX_ID, MAX_LISTED, MAX_LIST_CHARS } from "./schemas"
 
 describe("listed", () => {
@@ -30,6 +30,22 @@ describe("listed", () => {
 
   test("keeps nothing of a list whose first entry is over the budget, and says so", () => {
     expect(listed(["x".repeat(MAX_LIST_CHARS)])).toEqual({ kept: [], truncated: true })
+  })
+})
+
+describe("isLastPage", () => {
+  test("is the last page when it is shorter than was asked for, whatever cursor it has", () => {
+    expect(isLastPage({ count: 99, next: "c" }, 100)).toBe(true)
+    expect(isLastPage({ count: 0, next: "c" }, 100)).toBe(true)
+  })
+
+  test("is the last page when it has no cursor, however long it is", () => {
+    expect(isLastPage({ count: 100 }, 100)).toBe(true)
+    expect(isLastPage({ count: 0 }, 100)).toBe(true)
+  })
+
+  test("is not the last page when it is as long as was asked for and has a cursor", () => {
+    expect(isLastPage({ count: 100, next: "c" }, 100)).toBe(false)
   })
 })
 

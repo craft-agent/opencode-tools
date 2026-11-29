@@ -1,6 +1,6 @@
 import { isToolError } from "../errors"
 import type { ServiceConnection } from "../service/connect"
-import { idFits, listed } from "../service/listing"
+import { idFits, isLastPage, listed } from "../service/listing"
 import { sessionPageOf, type SessionEntry } from "../service/reply"
 import { MAX_LISTED } from "../service/schemas"
 import type { ToolContext } from "../tool"
@@ -14,8 +14,8 @@ type Run = { session: SessionEntry; binding: Binding }
 
 /**
  * The caller's runs among the service's top-level sessions, as the service
- * lists them, for at most `MAX_LIST_PAGES` pages; `more` says the service held
- * more than that.
+ * lists them, for at most `MAX_LIST_PAGES` pages, each read once the one before
+ * was not the last; `more` says the pages ran out before the last of the list.
  */
 async function callerRuns(
   checked: CallOf<"list">,
@@ -25,7 +25,8 @@ async function callerRuns(
   const runs: Run[] = []
   let cursor: string | undefined
   let pages = 0
-  do {
+  let last = false
+  while (!last && pages < MAX_LIST_PAGES) {
     const page = sessionPageOf(
       await service.client.session.list({
         parentID: null,
@@ -41,8 +42,9 @@ async function callerRuns(
       if (session.parentID === undefined && binding?.caller === ctx.caller && wanted) runs.push({ session, binding })
     }
     cursor = page.next
-  } while (cursor !== undefined && pages < MAX_LIST_PAGES)
-  return { runs, more: cursor !== undefined }
+    last = isLastPage({ count: page.sessions.length, next: page.next }, LIST_PAGE_SIZE)
+  }
+  return { runs, more: !last }
 }
 
 /** Method `list`: the caller's runs, newest update first, each with the state it is in. */

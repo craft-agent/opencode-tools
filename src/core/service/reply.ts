@@ -46,7 +46,8 @@ const vcs = z.looseObject({
 
 const rule = z.looseObject({ action: z.string(), resource: z.string(), effect: z.enum(["allow", "deny", "ask"]) })
 
-const session = z.looseObject({
+/** The fields every tool reads of a session row. */
+export const sessionRow = z.looseObject({
   id,
   parentID: id.optional(),
   fork: z.looseObject({ sessionID: id.optional() }).optional(),
@@ -117,7 +118,8 @@ export function infoOf(reply: unknown): { version: string; tmp?: string } {
   return typeof tmp === "string" && tmp !== "" ? { version: info.version, tmp } : { version: info.version }
 }
 
-function entryOf(row: z.output<typeof session>): SessionEntry {
+/** A session row as the handlers read it. */
+export function sessionEntryOf(row: z.output<typeof sessionRow>): SessionEntry {
   const {
     id: sessionId,
     parentID,
@@ -150,25 +152,25 @@ function entryOf(row: z.output<typeof session>): SessionEntry {
 
 /** The session of a `session.get` reply. */
 export function sessionOf(reply: unknown): SessionEntry {
-  return entryOf(read(session, reply))
+  return sessionEntryOf(read(sessionRow, reply))
 }
 
 /** The sessions of one page of `session.list`, whose reply is `{ data, cursor }`. */
 export function sessionsOf(reply: unknown): SessionEntry[] {
-  return read(z.looseObject({ data: z.array(session) }), reply).data.map(entryOf)
+  return read(z.looseObject({ data: z.array(sessionRow) }), reply).data.map(sessionEntryOf)
 }
 
 /** One page of `session.list` with the cursor of the next, which is absent on the last page. */
 export function sessionPageOf(reply: unknown): { sessions: SessionEntry[]; next?: string } {
   const page = read(
     z.looseObject({
-      data: z.array(session),
+      data: z.array(sessionRow),
       cursor: z.looseObject({ next: z.string().nullish() }),
     }),
     reply,
   )
   const next = page.cursor.next
-  return { sessions: page.data.map(entryOf), ...(next ? { next } : {}) }
+  return { sessions: page.data.map(sessionEntryOf), ...(next ? { next } : {}) }
 }
 
 /** The ids `session.active` lists. */

@@ -33,6 +33,7 @@ import { MIN_SERVICE_VERSION } from "./version"
 
 export { fakeSession, type FakeAnswer, type FakeSession } from "./testing.sessions"
 export {
+  assistantOf,
   fakeAsk,
   fakeChild,
   fakeEnd,
@@ -48,6 +49,7 @@ export {
   fakeSwitchModel,
   fakeToolAsk,
 } from "./testing.play"
+export { fakeArchive, fakeUsage, type FakeUsage } from "./testing.usage"
 export { fakeModel } from "./testing.models"
 
 /** The endpoint the fake runtime's `discover` returns. */

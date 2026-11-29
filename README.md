@@ -487,6 +487,45 @@ the plugins a setup has, and they make no branch.
 | ----------------------- | ----- | ------------------------------------------------------------------- |
 | `opencode_history_read` | read  | the sessions of a period and their token usage, never their content |
 
+Off by default. `opencode_history_read` reads **every session the service
+holds**, of every directory and whoever started it: the caller's runs,
+another caller's and a person's own. It is the one tool that does: every
+other tool still answers that a session which is not the caller's does not
+exist. Enabling the toolset is what allows it; it has no setting of its own.
+
+- **`list`** gives the sessions of a period, newest update first: `from` up
+  to but not including `to`, each a date or an ISO 8601 date-time, or
+  `days`, the last N calendar days, in an IANA `timezone` that is the
+  machine's by default. It keeps the sessions of a `directory` and those
+  below it, of an `agent`, of a `model`, of a `kind` (`root` by default,
+  `subagent` or `all`), the caller's `own`, and with `archived` the archived
+  ones too. A result that was cut says the `next_offset` to go on from.
+- **`get`** reads one session and the sessions below it at any depth.
+- **`usage`** totals the tokens used in a period, by any of `model`,
+  `agent`, `directory`, `kind` and `day` (`group_by`). It counts the
+  assistant messages created in the period, each under its own model and
+  agent; a session's own totals, which a list shows, cover its whole life
+  and are not used.
+- **Usage is read one of two ways, and `source` says which.** With nothing
+  filtered and groups of `model` and `day` only, the service's own
+  statistics answer in seconds. Anything else, and a service without the
+  statistics, reads every session's messages a few sessions at a time: a
+  month on a machine in daily use took a minute, where the statistics took
+  four seconds. Both count the same messages.
+- **A result that could not read everything says so.** `partial` comes with
+  `unread`: the sessions or days not read before the call's time ended, and
+  the messages still being written. The call succeeds, a session counts
+  whole or not at all, and the newest are read first: a narrower period, or
+  a longer `wait_seconds`, reads the rest.
+- **No content is returned**: no message, no tool call, no metadata. A
+  title comes only with `titles`, a cost only with `costs`; a cost is what
+  the service recorded in US dollars and is 0 where a provider reports none.
+- **Tokens are five parts that do not overlap**: `input`, `output`,
+  `reasoning`, `cache_read` and `cache_write`. No sum of them is given.
+- **Only the service is read**, never its database, and the statistics are
+  an experimental route of OpenCode: without it usage is counted from the
+  messages.
+
 ### Grants (`grants`)
 
 Off by default. Delegates bounded writes for jobs where no person can answer.

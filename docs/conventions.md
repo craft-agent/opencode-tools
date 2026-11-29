@@ -675,7 +675,8 @@ The settings, messages, README, skills and code use one vocabulary:
   for it, and one can be added without breaking anything.
 - **Every request has a time limit of ten seconds and ends with the call's
   abort signal.** The client has no limit of its own. The limit covers the
-  whole request, so a tool that reads a stream sets its own.
+  whole request, so a tool that reads a stream sets its own, and a usage read
+  gives a page of messages thirty seconds: it comes with their content.
 - **A call ends within `wait_seconds` of its start**, whatever it had to do
   first. Starting a missing service, loading a directory, each request and a
   wait all draw on that one limit, and keep their own limits under it. A
@@ -717,13 +718,16 @@ The settings, messages, README, skills and code use one vocabulary:
   yet seen would break the tools at each OpenCode release. A development
   build's version, written `0.0.0-…` or not as `x.y.z` at all, is not refused
   either.
-- **Stable routes only, with two exceptions**, each with what happens where
+- **Stable routes only, with three exceptions**, each with what happens where
   the service refuses it. The instruction entries exist only as an
   experimental route: without it the operating note goes at the head of the
   brief, and the instruction tools fail as `upstream_error`. The commands a
   run moved to the background are listed and stopped only through the
   experimental job routes: without them an interrupt stops the run's
-  sessions and says that the background was not checked.
+  sessions and says that the background was not checked. A period's usage is
+  totalled by the service only through its experimental statistics route:
+  without it the usage is counted from the messages, as it is wherever the
+  statistics cannot answer.
 - **The README lists the versions the tools are tested against.**
 
 ### Domains and names
@@ -832,7 +836,7 @@ The settings, messages, README, skills and code use one vocabulary:
 - **A session of another caller, or of none, is out of reach.** It is not
   listed, and reading, steering or answering it fails as `not_found`, worded
   as for a session that does not exist. A session with no binding is a
-  person's own.
+  person's own. The history read is the one exception (see "History").
 - **Which models a caller answers with is a setting, not part of `caller`.**
   `src/core/` reads `caller_models` as it reads any setting and compares the
   names; an entry point that learns the model from its harness adds it there.
@@ -1413,6 +1417,86 @@ installed, and run a project's start command inside the request.
   what there was. A name or a description is cut; an id never is, since a
   cut id names nothing: its entry is left out instead.
 
+### History
+
+- **The history read lists every session the service holds**: the caller's
+  runs, another caller's and a person's own. What a period used is a question
+  about the machine, and most of the answer is sessions no run of the caller
+  made. This is the one exception to "a session of another caller, or of
+  none, is out of reach", and it is a read of numbers: each session says
+  whether it is the caller's own (`own`), and a session listed here is no
+  more reachable than before, since every other tool still answers
+  `not_found` for it.
+- **Enabling the toolset is the consent.** `history` is off by default and
+  has no setting of its own: a person who enables it lets an agent see which
+  sessions ran on the machine, where and on what.
+- **It reads through the service only.** The service's database is never
+  opened: its tables are migrated at each start of the service, and a reader
+  of the file would break with a release that changed nothing in the API.
+- **It never returns content**: not a message's text, not a tool's input or
+  output, not a session's metadata or permissions. A title is returned only
+  when asked for (`titles`), since it is text a session wrote, and a cost
+  only when asked for (`costs`), since a provider that bills by subscription
+  reports none and the number then reads as free.
+- **A period is `from` and `to`, or `days`.** Each of `from` and `to` is a
+  date or an ISO 8601 date-time, and the period runs from `from` up to but
+  not including `to`. `days` is the last N calendar days, today included.
+  `timezone` is an IANA name, the machine's by default: it reads a date or a
+  time written without an offset, and it cuts a day. A result states the
+  period it read.
+- **A time in a history result is ISO 8601 in UTC**, where the run tools pass
+  on the service's own numbers. A history is read beside the dates that asked
+  for it; a time of a run is only compared with another of the same result.
+- **A session is in a period when it was updated at or after its start and
+  created before its end.** That is what the service tells of a session
+  without its messages. The service has no filter by time, so the list is
+  read newest first until it is older than the period. A session only renamed
+  or archived in the period is listed too, and the description says so.
+- **A list of sessions is continued with `offset`**, the one list of the
+  package that is. A period on a machine in daily use holds more sessions
+  than a result keeps, and an earlier `to` would bring back sessions already
+  seen: the list is newest update first, and `to` bounds when a session was
+  created. A result that was cut says the offset to go on from.
+- **Usage counts the assistant messages created in the period**, each whole:
+  under its own model and agent, the day it was created on, and its session's
+  directory and kind. A session's own totals cover its whole life and hold no
+  model, so they are shown with a session and never summed into usage. They
+  also hold what the service spent on titles and compaction, which no message
+  carries, so the two differ. A message that ended without usage, as one its
+  provider refused, counts with none. Usage needs a period with a start, which
+  ends now when no end is given, and archived sessions count: archiving hides
+  a session, it does not undo its work.
+- **The messages a fork copied are not counted again.** A fork holds copies
+  of its source's messages with their times; those created before the fork
+  itself are the source's.
+- **Tokens are five parts that do not overlap**: `input`, `output`,
+  `reasoning`, `cache_read` and `cache_write`. No sum of them is given: what
+  one would mean depends on how a provider prices each.
+- **Usage is read one of two ways, and says which.** Where nothing is
+  filtered and the groups are `model`, `day` or both, the service's own
+  statistics answer: a month on a machine in daily use took four seconds.
+  Anything else reads each session's assistant messages, a few sessions at a
+  time, which the service returns only with their content: the same month
+  took a minute. Both count the same messages, and `source` names the one
+  that was read. The statistics add what compaction used, and count among the
+  sessions one that only took a prompt in the period.
+- **The statistics give tokens for a range, not for each day of it**, so
+  usage by day asks for each day of the period by itself, the newest first
+  and a few at a time, and a day that was not read is said as a session is.
+  The totals come from one request for the whole period, so they are whole
+  even then.
+- **Where the request for the whole period fails, the messages are read.** A
+  service without the route refuses it in a way that cannot be told from
+  another failure, and a service that fails in general fails the read of the
+  messages too, which is then the error the call gives.
+- **A result that could not read everything is partial and says what is
+  missing**: the sessions not read, because the call's time ended first or
+  their read failed, the messages still being written, and that the list of
+  sessions was left before the period's start. The call itself succeeds: a
+  total that left sessions out without a word would be read as the whole, and
+  a call that failed would give nothing. A session is counted whole or not at
+  all, and the newest are read first, so what is missing is the oldest.
+
 ### Settings of opencode-tools
 
 - **A nested setting has the type `json`.** `roles` and `rules` are maps, and
@@ -1471,7 +1555,11 @@ installed, and run a project's start command inside the request.
   is gone fails. A session takes any model, a change of model leaves its
   entry in the history while setting the same one again leaves none, and a
   turn on a model or a variant the service does not list ends at once as
-  failed, with no reply.
+  failed, with no reply. A page of sessions or of messages that holds
+  anything comes with a cursor for the next, the last page too, and an empty
+  page with none; a cursor carries the filters it was made with, and a page
+  of messages takes one without an order and at most 200 messages. A
+  session's totals grow with each message that carries usage.
 - **The tool context has an optional `runtime`**: the environment, the clock,
   how the service is found, the `fetch` its requests go through and how a
   program is left running. An entry point leaves it out and gets the real
