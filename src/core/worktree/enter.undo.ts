@@ -1,26 +1,19 @@
-import { z } from "zod"
-import { WAIT_SECONDS_OPTION, startDeadline, type Deadline } from "../deadline"
+import type { Deadline } from "../deadline"
 import { ToolError, isToolError } from "../errors"
 import { sameBinding, unmarked, withBinding, withMoved, bindingOf, type Binding } from "../run/binding"
 import { runtimeOf } from "../runtime"
 import { connectService, type ServiceConnection } from "../service/connect"
 import { MAX_SHOWN_DIRECTORY } from "../service/directory"
 import { sessionOf, type SessionEntry } from "../service/reply"
-import { inboxOf } from "../service/reply.control"
 import { shown } from "../text"
-import type { ToolContext } from "../tool"
 import { markedByAnother } from "./enter.binding"
 import { branchExists, deleteBranchAt, removeEmptyFolders, removeWorktreeByForce } from "./git"
 import { moveSession } from "./move"
+import { withdrawMoves } from "./move.withdraw"
+import { undoDeadline, type UndoContext } from "./undo.context"
 
-/** How long the undo of a failed call has, on the runtime's clock, even when the call's own time has ended. */
-export const UNDO_MS = 15_000
-
-const MS_PER_SECOND = 1000
 /** The tool that removes a worktree and its branch once its session can be moved out. */
 const LEAVE_TOOL = "opencode_worktree_leave"
-/** The type of the inbox item a move waits as. */
-const MOVE_ITEM = "move"
 
 /** What an undo can fail to put back, in the order a failure names them. */
 const LEFT = ["session", "worktree", "branch"] as const
@@ -52,11 +45,6 @@ export type Made = {
   destination?: string
 }
 
-const movePayload = z.looseObject({ payload: z.looseObject({ location: z.looseObject({ directory: z.string() }) }) })
-
-/** What an undo's own work is given: the call's runtime, and no signal, so that a cancelled call still cleans up. */
-type UndoContext = Pick<ToolContext, "runtime">
-
 /** Where the session is as the undo found it: at the directory it left (or not), and whether the undo moved it back. */
 type Placed = { atSource: boolean; movedBack: boolean }
 
@@ -68,23 +56,6 @@ export type Undone = {
   stillInside: boolean
 }
 
-/** Whether `item` is a move to `directory`. */
-function movesTo(item: unknown, directory: string): boolean {
-  const parsed = movePayload.safeParse(item)
-  return parsed.success && parsed.data.payload.location.directory === directory
-}
-
-/** Cancels the moves to the worktree that wait in the session's inbox, which would land later in a worktree that is removed. */
-async function withdrawMoves(service: ServiceConnection, made: Made): Promise<void> {
-  const { destination } = made
-  if (destination === undefined) return
-  const { client } = service
-  const waiting = inboxOf(await client.session.inbox.list({ sessionID: made.sessionID })).filter(
-    (item) => item.type === MOVE_ITEM && movesTo(item, destination),
-  )
-  for (const item of waiting) await client.session.inbox.cancel({ sessionID: made.sessionID, inboxID: item.id })
-}
-
 /**
  * Brings the session back: where it is not at the directory it left (the move
  * may have landed though its call failed) it is moved back, and where it is,
@@ -94,7 +65,7 @@ async function withdrawMoves(service: ServiceConnection, made: Made): Promise<vo
 async function bringBack(service: ServiceConnection, made: Made, ctx: UndoContext): Promise<boolean> {
   const session = sessionOf(await service.client.session.get({ sessionID: made.sessionID }))
   if (session.directory === made.origin) {
-    await withdrawMoves(service, made)
+    if (made.destination !== undefined) await withdrawMoves(service, made.sessionID, made.destination)
     return false
   }
   await moveSession(service, made.sessionID, made.origin, ctx)
@@ -191,7 +162,7 @@ function stillInsideText(made: Made): string {
 export async function undoEnter(made: Made, ctx: UndoContext): Promise<Undone> {
   const runtime = runtimeOf(ctx)
   const own = { runtime }
-  const deadline = startDeadline({ runtime, options: { [WAIT_SECONDS_OPTION]: UNDO_MS / MS_PER_SECOND } })
+  const deadline = undoDeadline(runtime)
 
   const session = await restoreSession(made, own, deadline)
   if (!session.atSource) return { left: [...LEFT], stillInside: true }
@@ -222,7 +193,7 @@ export async function undoEnter(made: Made, ctx: UndoContext): Promise<Undone> {
  * is left and its details gain `left`. An error that is not a `ToolError`, a
  * cancellation among them, is returned as it is.
  */
-export function failedWith(error: unknown, made: Made, undone: Undone): unknown {
+export function enterFailedWith(error: unknown, made: Made, undone: Undone): unknown {
   const { left, stillInside } = undone
   if (left.length === 0 || !isToolError(error)) return error
   const parts = stillInside ? [stillInsideText(made)] : left.map((what) => leftText(made, what))

@@ -26,7 +26,7 @@ import {
   worktreesOf,
   type EnterSetup,
 } from "./enter.testing"
-import { failedWith, type Made } from "./enter.undo"
+import { enterFailedWith, type Made } from "./enter.undo"
 
 afterEach(cleanup)
 
@@ -264,12 +264,15 @@ describe("the error of a failed call", () => {
 
   test("is the first error itself when nothing is left", () => {
     const first = new ToolError("stale", "first")
-    expect(failedWith(first, made, { left: [], stillInside: false })).toBe(first)
+    expect(enterFailedWith(first, made, { left: [], stillInside: false })).toBe(first)
   })
 
   test("keeps the code, the message and the other details, and names every part that is left", () => {
     const first = new ToolError("invalid_argument", "first.", { details: { reason: "r" } })
-    const error = failedWith(first, made, { left: ["session", "worktree", "branch"], stillInside: false }) as ToolError
+    const error = enterFailedWith(first, made, {
+      left: ["session", "worktree", "branch"],
+      stillInside: false,
+    }) as ToolError
     expect([error.code, error.details]).toEqual([
       "invalid_argument",
       { reason: "r", left: ["session", "worktree", "branch"] },
@@ -282,7 +285,10 @@ describe("the error of a failed call", () => {
 
   test("says a session that is still inside is, where, and which tool removes the worktree and the branch", () => {
     const first = new ToolError("upstream_error", "first.")
-    const error = failedWith(first, made, { left: ["session", "worktree", "branch"], stillInside: true }) as ToolError
+    const error = enterFailedWith(first, made, {
+      left: ["session", "worktree", "branch"],
+      stillInside: true,
+    }) as ToolError
     expect(error.message).toBe(
       'first. It could not be undone completely: session ses_run is still in the worktree at "/root/repo/feature-one" on branch "feature/one", and neither was removed; opencode_worktree_leave removes them once the session can be moved.',
     )
@@ -290,6 +296,6 @@ describe("the error of a failed call", () => {
 
   test("is a cancellation, or any error that is not a ToolError, as it is", () => {
     const abort = Object.assign(new Error("aborted"), { name: "AbortError" })
-    expect(failedWith(abort, made, { left: ["worktree"], stillInside: false })).toBe(abort)
+    expect(enterFailedWith(abort, made, { left: ["worktree"], stillInside: false })).toBe(abort)
   })
 })

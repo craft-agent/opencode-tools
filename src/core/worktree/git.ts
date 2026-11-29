@@ -18,14 +18,16 @@ export type NewWorktree = { branch: string; path: string; commit: string }
 /** The name of the remote the operations read and fetch from. */
 export const ORIGIN = "origin"
 
-const LOCAL_BRANCHES = "refs/heads/"
+/** What a local branch's name follows in a ref. */
+export const LOCAL_BRANCHES = "refs/heads/"
 /** The exit code of `git show-ref --verify --quiet` for a ref that is not there. */
 const MISSING_REF_EXIT_CODE = 1
 /** What starts each worktree's entry in `git worktree list --porcelain`, the main checkout's first. */
-const WORKTREE_LINE = "worktree "
+export const WORKTREE_LINE = "worktree "
 const NO_SUCH_FILE = "ENOENT"
 
-function unreadable(directory: string, what: string): ToolError {
+/** The error of a git command that failed where its answer was needed: `upstream_error` naming what could not be read. */
+export function unreadable(directory: string, what: string): ToolError {
   return new ToolError("upstream_error", `git could not read ${what} of ${shown(directory, MAX_SHOWN_DIRECTORY)}.`)
 }
 
@@ -147,6 +149,14 @@ export async function addWorktree(
   return { created }
 }
 
+/** Whether nothing is at `path`; false for any other failure to look, since the folder may still be there. */
+export function isGone(path: string): Promise<boolean> {
+  return stat(path).then(
+    () => false,
+    (error: NodeJS.ErrnoException) => error.code === NO_SUCH_FILE,
+  )
+}
+
 /**
  * Removes the worktree at `path` whatever it holds, and says whether it is gone
  * afterwards, which is also true when it was never there. For a rollback of a
@@ -160,10 +170,7 @@ export async function removeWorktreeByForce(
   deadline: Deadline,
 ): Promise<boolean> {
   await runGit(["worktree", "remove", "--force", path], directory, ctx, deadline)
-  return stat(path).then(
-    () => false,
-    (error: NodeJS.ErrnoException) => error.code === NO_SUCH_FILE,
-  )
+  return isGone(path)
 }
 
 /** Deletes the local branch only while it still points at `commit`, and says whether it did. */

@@ -6,6 +6,8 @@ import { ORIGIN, commitOf, type GitContext } from "./git"
 
 /** How long a command that reaches `origin` may take; the call's own time still bounds it. */
 export const FETCH_TIMEOUT_MS = 30_000
+/** The least time worth a fetch: with less than this left for it the fetch is skipped. */
+export const MIN_FETCH_MS = 3_000
 
 /** `origin`'s default branch as a remote-tracking ref (`origin/main`) and the commit it points at. */
 export type OriginDefault = { ref: string; sha: string }
@@ -49,6 +51,22 @@ export async function fetchOrigin(
 ): Promise<boolean> {
   const result = await runNetwork(["fetch", "--quiet", ORIGIN], directory, ctx, deadline, limitMs)
   return result?.code === 0
+}
+
+/**
+ * Fetches `origin` within what the call's time allows: at most
+ * `FETCH_TIMEOUT_MS`, and leaving `reserveMs` of the call's time for what
+ * follows. True when it succeeded; false when it failed, ran out of time or
+ * was skipped because less than `MIN_FETCH_MS` would remain for it.
+ */
+export async function fetchWithinTime(
+  directory: string,
+  ctx: GitContext,
+  deadline: Deadline,
+  reserveMs: number,
+): Promise<boolean> {
+  const limitMs = Math.min(FETCH_TIMEOUT_MS, deadline.remaining() - reserveMs)
+  return limitMs >= MIN_FETCH_MS && (await fetchOrigin(directory, ctx, deadline, limitMs))
 }
 
 async function recordedDefault(directory: string, ctx: GitContext, deadline: Deadline): Promise<string | undefined> {

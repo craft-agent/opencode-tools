@@ -4,7 +4,7 @@ import { writesOf } from "../run/control.testing"
 import { cleanup, git } from "../run/git.testing"
 import { readRun } from "../run/read.testing"
 import { failure } from "../service/read.testing"
-import { ENTER_RESERVE_MS, MIN_FETCH_MS } from "./enter.base"
+import { ENTER_RESERVE_MS } from "./enter.base"
 import {
   REPLY,
   RUN,
@@ -21,6 +21,7 @@ import {
   worktreeOf,
   worktreesOf,
 } from "./enter.testing"
+import { MIN_FETCH_MS } from "./git.remote"
 import { shaOf } from "./git.testing"
 
 afterEach(cleanup)

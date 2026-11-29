@@ -2,13 +2,11 @@ import type { Deadline } from "../deadline"
 import type { ToolContext } from "../tool"
 import type { EnterBase } from "./enter.schemas"
 import { commitOf } from "./git"
-import { FETCH_TIMEOUT_MS, fetchOrigin, originDefault, type OriginDefault } from "./git.remote"
+import { fetchWithinTime, originDefault, type OriginDefault } from "./git.remote"
 import { refused } from "./refusal"
 
 /** What a call leaves of its time for what follows the fetch: making the worktree, loading it, the move and the reads. */
 export const ENTER_RESERVE_MS = 20_000
-/** The least time worth a fetch: with less than this left for it the fetch is skipped. */
-export const MIN_FETCH_MS = 3_000
 
 /** The ref a branch that starts at the session's own commit names as its base. */
 const HEAD = "HEAD"
@@ -47,8 +45,7 @@ export async function startPoint(
     return { ref: HEAD, sha, fetched: null, warnings: [] }
   }
 
-  const limitMs = Math.min(FETCH_TIMEOUT_MS, deadline.remaining() - ENTER_RESERVE_MS)
-  const fetched = limitMs >= MIN_FETCH_MS && (await fetchOrigin(source, ctx, deadline, limitMs))
+  const fetched = await fetchWithinTime(source, ctx, deadline, ENTER_RESERVE_MS)
   const found = await originDefault(source, ctx, deadline)
   if (found === undefined) {
     throw refused(

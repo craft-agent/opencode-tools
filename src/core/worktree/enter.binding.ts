@@ -96,18 +96,18 @@ function differencesOf(held: SessionEntry, bound: Binding, directory: string): P
 }
 
 /**
- * Binds the session that has arrived in `directory` to its new branch: the
- * binding it had, without its mark, with `branch` and the idle time the move
- * left as `moved`, every other key of its metadata kept. The session is read
- * back, and must hold that binding and be in `directory`; a difference is
- * `upstream_error` naming the parts. Returns the session as read back and the
- * binding it holds.
+ * Binds the session that has arrived in `directory` to the branch of its new
+ * checkout (none on a detached HEAD): the binding it had, without its mark,
+ * with `branch` and the idle time the move left as `moved`, every other key of
+ * its metadata kept. The session is read back, and must hold that binding and
+ * be in `directory`; a difference is `upstream_error` naming the parts.
+ * Returns the session as read back and the binding it holds.
  */
 export async function bindMoved(
   service: ServiceConnection,
   arrived: SessionEntry,
   binding: Binding,
-  branch: string,
+  branch: string | null,
   directory: string,
 ): Promise<{ held: SessionEntry; bound: Binding }> {
   const bound = withMoved({ ...unmarked(binding), branch }, arrived.time.idle)

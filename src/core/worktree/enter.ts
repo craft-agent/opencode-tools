@@ -9,7 +9,7 @@ import { startPoint } from "./enter.base"
 import { bindMoved, markSession, releaseMark, requireMark } from "./enter.binding"
 import { planEnter, type EnterPlan } from "./enter.plan"
 import type { EnterInput, EnterOutput } from "./enter.schemas"
-import { failedWith, undoEnter, type Made } from "./enter.undo"
+import { enterFailedWith, undoEnter, type Made } from "./enter.undo"
 import { addWorktree } from "./git"
 import { moveSession } from "./move"
 
@@ -83,7 +83,7 @@ export async function enterWorktree(
   try {
     moved = await moveIn(service, plan, made, ctx)
   } catch (error) {
-    throw failedWith(error, made, await undoEnter(made, ctx))
+    throw enterFailedWith(error, made, await undoEnter(made, ctx))
   }
 
   const { held, bound } = moved
