@@ -65,6 +65,9 @@ config_schema:
   worktree_root:
     type: str
     description: Where worktrees are made, as an absolute path; defaults to opencode-tools/worktrees under the user's data directory.
+  allowed_providers:
+    type: list
+    description: The providers a caller may name a model of when it starts a run, by id as OpenCode lists them. Unset, a caller can name no model; a role's own model and alternate need no entry.
   language:
     description: The language of the approval card, such as ja. Defaults to Hermes's display language, else English.
   require_plugins:
