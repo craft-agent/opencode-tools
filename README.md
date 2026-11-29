@@ -708,7 +708,10 @@ shape is refused when the settings are read, so no tool is registered until
 it is fixed.
 
 Under Hermes each session is a caller of its own: the plugin passes the
-session's id and has no `caller` setting.
+session's id and has no `caller` setting. It also passes the model the
+session last answered with, added to `caller_models`, so the refusal of the
+caller's own model works there with nothing configured, and follows a
+fallback or a model changed in the middle of a conversation.
 
 `OPENCODE_TOOLS_GRANT_KEY` is a variable only, never a flag or a setting. Use
 at least 32 characters, for example from `openssl rand -hex 32`,
