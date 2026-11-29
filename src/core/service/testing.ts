@@ -33,6 +33,7 @@ import { MIN_SERVICE_VERSION } from "./version"
 
 export { fakeSession, type FakeAnswer, type FakeSession } from "./testing.sessions"
 export {
+  assistantOf,
   fakeAsk,
   fakeChild,
   fakeEnd,

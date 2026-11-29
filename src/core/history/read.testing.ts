@@ -3,10 +3,22 @@
  * context whose runtime points at it, and a builder for the sessions it holds,
  * whoever made them. Imported by tests only; it uses no test runner's API.
  */
+import { OpenCode } from "@opencode/client"
 import { withBinding } from "../run/binding"
 import { runBinding, runSetup, type RunSetup } from "../run/read.testing"
 import { seedSession, type SeededSession } from "../run/start.testing"
-import type { FakeService, FakeServiceState, FakeSession } from "../service/testing"
+import type { TokenCounts } from "../service/reply.history"
+import {
+  assistantOf,
+  FAKE_ENDPOINT,
+  fakeSession,
+  fakeUsage,
+  type FakeRuntime,
+  type FakeService,
+  type FakeServiceState,
+  type FakeSession,
+  type FakeUsage,
+} from "../service/testing"
 import { invoke, type ToolContext } from "../tool"
 import type { HistoryReadOutput } from "./read.schemas"
 import { opencodeHistoryRead } from "./read.tool"
@@ -24,6 +36,17 @@ export const HOUR = 60 * MINUTE
 export const DAY = 24 * HOUR
 /** The directory a test uses for sessions that are not in `DIRECTORY`. */
 export const OTHER_DIRECTORY = "/work/other"
+/** The model the usage of a test is written on unless it says another: the fake service's own default. */
+export const ACME = { providerID: "acme", id: "model-1" }
+/** Another model, for the tests that tell two apart. */
+export const GLOBEX = { providerID: "globex", id: "model-9" }
+/** The token counts of a result that used none. */
+export const NO_TOKENS: TokenCounts = { input: 0, output: 0, reasoning: 0, cache_read: 0, cache_write: 0 }
+
+/** The token counts of a result that used `input` tokens and nothing else. */
+export function tokens(input: number): TokenCounts {
+  return { ...NO_TOKENS, input }
+}
 
 /** What a test says of a session it puts in the service. */
 export type Held = Omit<SeededSession, "id" | "directory" | "model" | "metadata"> & {
@@ -67,6 +90,46 @@ export function held(service: FakeService, id: string, init: Held = {}): FakeSes
 /** Calls `opencode_history_read` as the entry points do. */
 export function readHistory(args: Record<string, unknown>, ctx: ToolContext): Promise<HistoryReadOutput> {
   return invoke(opencodeHistoryRead, args, ctx)
+}
+
+/** Calls `usage` for the period of `extra`, in UTC unless it says another time zone. */
+export function usageRead(ctx: ToolContext, extra: Record<string, unknown>): Promise<HistoryReadOutput> {
+  return readHistory({ method: "usage", timezone: "UTC", ...extra }, ctx)
+}
+
+/** Appends a finished assistant message with `usage` to the session, created at `at`; the clock stays there. */
+export function usedAt(service: FakeService, sessionID: string, at: number, usage: FakeUsage = {}) {
+  service.clock.now = at
+  return fakeUsage(service, sessionID, usage)
+}
+
+/** Appends an assistant message that is still being written to the session, created at `at`: no usage, no end; the clock stays there. */
+export function writingAt(service: FakeService, sessionID: string, at: number): void {
+  service.clock.now = at
+  const session = fakeSession(service, sessionID)
+  session.messages.push(assistantOf(session, at))
+}
+
+/** Forks the session as the service does, at the clock, and returns the fork's id. */
+export async function forkedFrom(service: FakeService, sessionID: string): Promise<string> {
+  const client = OpenCode.make({ baseUrl: FAKE_ENDPOINT.url, headers: FAKE_ENDPOINT.headers, fetch: service.fetch })
+  return (await client.session.fork({ sessionID })).id
+}
+
+/** The requests the service received for a page of messages, oldest first, of one session or of all. */
+export function messageRequests(service: FakeService, sessionID = "[^/]+"): FakeService["requests"] {
+  const path = new RegExp(`^/api/session/${sessionID}/message$`)
+  return service.requests.filter((request) => request.method === "GET" && path.test(request.path))
+}
+
+/** Makes every request of the runtime pass through `handler`, which gets the URL and `send`, the request itself: it may act before or after it, or answer in its place. */
+export function intercept(
+  runtime: FakeRuntime,
+  handler: (url: URL, send: () => Promise<Response>) => Promise<Response>,
+): void {
+  const inner = runtime.fetch
+  runtime.fetch = ((input, init) =>
+    handler(new URL(input instanceof Request ? input.url : input), () => inner(input, init))) as typeof globalThis.fetch
 }
 
 /** The ids of the sessions a result lists, in order. */
