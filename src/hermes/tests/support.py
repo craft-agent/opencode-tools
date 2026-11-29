@@ -67,6 +67,7 @@ approval, listing, plugin, project, runtime, settings, skills, tools = (
 
 caller = importlib.import_module(f"{ROOT_NAME}.{IMPL}.caller")
 card = importlib.import_module(f"{ROOT_NAME}.{IMPL}.card")
+refusal = importlib.import_module(f"{ROOT_NAME}.{IMPL}.refusal")
 required = importlib.import_module(f"{ROOT_NAME}.{IMPL}.required")
 route = importlib.import_module(f"{ROOT_NAME}.{IMPL}.route")
 
@@ -125,6 +126,8 @@ class StubContext:
         config: dict[str, Any] | None = None,
         loaded: set[str] | None = None,
         profile_name: Any = None,
+        surface: Any = None,
+        delegated_child: Any = None,
     ) -> None:
         self.config = config or {}
         self.tools: dict[str, dict[str, Any]] = {}
@@ -132,6 +135,10 @@ class StubContext:
         self.skills: list[tuple[str, Path, str]] = []
         if profile_name is not None:
             self.profile_name = profile_name
+        if surface is not None:
+            self.session_surface = lambda: surface
+        if delegated_child is not None:
+            self.in_delegated_child = lambda: delegated_child
         if loaded is not None:
             self.loaded = loaded
             self.has_plugin_calls: list[str] = []

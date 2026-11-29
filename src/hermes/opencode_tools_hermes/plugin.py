@@ -10,6 +10,8 @@ from .caller_model import HOOK_NAME, CallerModels
 from .context import PluginContext
 from .listing import list_tools
 from . import project
+from . import refusal as refusal_module
+from .refusal import Children, make_refusal
 from .required import make_guard
 from .runtime import Unavailable, locate_runtime
 from .settings import (
@@ -27,7 +29,9 @@ def register(ctx: PluginContext) -> None:
 
     A skill linked to a toolset is registered only when a selected tool has it.
 
-    A call's caller is its conversation's route when Hermes binds one, else its session id.
+    Every tool refuses a delegated subagent's call and one from a session no person converses in;
+    the child sessions come from the ``subagent_start`` hook. A call's caller is its conversation's
+    route when Hermes binds one, else its session id.
 
     The tools run in the package's command line, so node and ``dist/cli.js``
     must be there and ``list`` must answer. When they are not, or a setting is
@@ -46,13 +50,16 @@ def register(ctx: PluginContext) -> None:
     timeout = call_timeout(wait_seconds_setting(ctx))
     caller_models = CallerModels()
     callers = Callers(ctx)
+    children = Children()
+    refusal = make_refusal(ctx, children)
     register_tools(
         ctx, runtime, tools, flags, emoji_setting(ctx), guard=guard, timeout=timeout, caller_models=caller_models,
-        caller=callers.flags,
+        caller=callers.flags, refusal=refusal,
     )
     register_approval(
         ctx, runtime, tools, language_setting(ctx), [*option_flags(ctx), *grant_flags(ctx)], guard=guard,
-        caller=callers.flags,
+        caller=callers.flags, refusal=refusal,
     )
     ctx.register_hook(HOOK_NAME, caller_models.observe)
+    ctx.register_hook(refusal_module.HOOK_NAME, children.observe)
     register_skills(ctx, runtime.skills_dir, {tool.toolset for tool in tools})

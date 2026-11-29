@@ -9,7 +9,9 @@ from typing import Any
 from .approval import (
     GUARD_FAILED_TEXT,
     PIN_ARGUMENT,
+    REFUSAL_FAILED_TEXT,
     Guard,
+    Refusal,
     error_text,
     parse_pin,
     run_arguments,
@@ -69,12 +71,13 @@ def make_handler(
     timeout: float = call_timeout(project.DEFAULT_WAIT_SECONDS),
     caller_models: CallerModels | None = None,
     caller: CallerFlags = caller_flags,
+    refusal: Refusal | None = None,
 ) -> Callable[..., str]:
     """The handler Hermes calls for one tool: it takes the arguments as one dict and never raises.
 
     The command line is ended after ``timeout`` seconds. With ``caller_models``, the model the
-    call's session answers with is added to the flags. ``caller`` gives the caller flag of each
-    call.
+    call's session answers with is added to the flags. A ``refusal`` is checked before anything
+    runs, and one that raises refuses the call; ``caller`` gives the caller flag of each call.
 
     The pin the pin hook set (``PIN_ARGUMENT``) is taken out of the arguments and, when it is a
     pin, passed to ``run`` as ``--pin``; anything else runs as if there were none.
@@ -82,6 +85,13 @@ def make_handler(
 
     def handler(args: dict[str, Any], **kwargs: Any) -> str:
         try:
+            if refusal is not None:
+                try:
+                    refused = refusal(kwargs)
+                except Exception:
+                    refused = REFUSAL_FAILED_TEXT
+                if refused is not None:
+                    return error_result(refused or REFUSAL_FAILED_TEXT)
             if guard is not None and (refused := guard()) is not None:
                 return error_result(refused or GUARD_FAILED_TEXT)
             pin = parse_pin(args.get(PIN_ARGUMENT))
@@ -114,10 +124,11 @@ def register_tools(
     timeout: float = call_timeout(project.DEFAULT_WAIT_SECONDS),
     caller_models: CallerModels | None = None,
     caller: CallerFlags = caller_flags,
+    refusal: Refusal | None = None,
 ) -> None:
     """Register each listed tool under its own ID, grouped in one Hermes toolset per package toolset.
 
-    The ``caller`` goes to every tool; the ``guard`` to writes only.
+    The ``refusal`` and ``caller`` go to every tool, reads included; the ``guard`` to writes only.
     """
     toolset_emoji = TOOLSET_EMOJI if emoji is None else emoji
     for tool in tools:
@@ -133,6 +144,7 @@ def register_tools(
                 timeout=timeout,
                 caller_models=caller_models,
                 caller=caller,
+                refusal=refusal,
             ),
             emoji=toolset_emoji.get(tool.toolset, ""),
             description=tool.title,

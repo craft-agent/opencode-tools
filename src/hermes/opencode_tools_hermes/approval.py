@@ -6,7 +6,7 @@ import json
 import re
 import threading
 import uuid
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from typing import Any
 
@@ -40,6 +40,12 @@ Guard = Callable[[], str | None]
 
 #: The refusal when a guard itself raises: a call that cannot be checked is not let through.
 GUARD_FAILED_TEXT = "forbidden: the required plugins could not be checked"
+
+#: A check of who is calling, given the keyword arguments Hermes passed to the hook or handler; a text refuses the call.
+Refusal = Callable[[Mapping[str, Any]], str | None]
+
+#: The refusal when a refusal check itself raises: a call whose caller cannot be checked is not let through.
+REFUSAL_FAILED_TEXT = "forbidden: who is calling could not be checked"
 
 
 @dataclass(frozen=True)
@@ -252,12 +258,13 @@ def make_hook(
     option_flags: list[str] | None = None,
     guard: Guard | None = None,
     caller: CallerFlags = caller_flags,
+    refusal: Refusal | None = None,
 ) -> Callable[..., dict[str, str] | None]:
     """The ``pre_tool_call`` hook: it sends every call of these tools but a read to the person's approval.
 
     A call ``target`` refuses is blocked without asking: the model gets the refusal as the tool's error.
-    A ``guard`` refusal blocks before ``target`` runs or approval is asked. ``caller`` gives the
-    caller flag of each call.
+    A ``refusal`` or ``guard`` refusal blocks before ``target`` runs or approval is asked, the
+    ``refusal`` first. ``caller`` gives the caller flag of each call.
 
     Whether a person is there to ask, and what happens when none is, is
     Hermes' own gate to decide. ``language`` is the plugin's ``language``
@@ -272,6 +279,15 @@ def make_hook(
         if tool is None or tool.write_class == READ_CLASS:
             return None
         call = pin_key(kwargs)
+        if refusal is not None:
+            try:
+                refused = refusal(kwargs)
+            except Exception:
+                refused = REFUSAL_FAILED_TEXT
+            if refused is not None:
+                if pins is not None and call is not None:
+                    pins.take(call)
+                return {"action": "block", "message": refused or REFUSAL_FAILED_TEXT}
         if guard is not None:
             try:
                 refused = guard()
@@ -349,19 +365,20 @@ def register_approval(
     option_flags: list[str] | None = None,
     guard: Guard | None = None,
     caller: CallerFlags = caller_flags,
+    refusal: Refusal | None = None,
 ) -> None:
     """Hold every non-read call of ``tools`` for approval, with the card in ``language`` (the plugin's setting).
 
     Two hooks, in this order, since Hermes runs them in registration order: the approval hook
     stashes the pin of what the card shows, then the pin hook gives it to the call.
-    A ``guard`` refusal blocks before approval is asked.
+    A ``refusal`` or ``guard`` refusal blocks before approval is asked.
     """
     pins = PinStash()
     ctx.register_hook(
         HOOK_NAME,
         make_hook(
             runtime, tools, surface=lambda: session_surface(ctx), language=language, pins=pins,
-            option_flags=option_flags, guard=guard, caller=caller,
+            option_flags=option_flags, guard=guard, caller=caller, refusal=refusal,
         ),
     )
     ctx.register_hook(HOOK_NAME, make_pin_hook(tools, pins))
