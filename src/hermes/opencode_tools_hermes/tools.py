@@ -19,6 +19,7 @@ from .caller import CallerFlags, caller_flags
 from .caller_model import CallerModels
 from .context import PluginContext
 from .listing import READ_CLASS, ToolInfo
+from .notifier import Notifiers
 from .output import error_result, failure_message, read_document
 from . import project
 from .runtime import CALL_MARGIN_SECONDS, CliError, Runtime, agent_cwd
@@ -45,12 +46,15 @@ def make_handler(
     caller_models: CallerModels | None = None,
     caller: CallerFlags = caller_flags,
     refusal: Refusal | None = None,
+    notifiers: Notifiers | None = None,
 ) -> Callable[..., str]:
     """The handler Hermes calls for one tool: it takes the arguments as one dict and never raises.
 
     The command line is ended after ``timeout`` seconds. With ``caller_models``, the model the
     call's session answers with is added to the flags. A ``refusal`` is checked before anything
     runs, and one that raises refuses the call; ``caller`` gives the caller flag of each call.
+    With ``notifiers``, a successful result is passed through them, which may add a note that a
+    notification follows.
 
     The pin the pin hook set (``PIN_ARGUMENT``) is taken out of the arguments and, when it is a
     pin, passed to ``run`` as ``--pin``; anything else runs as if there were none.
@@ -69,8 +73,10 @@ def make_handler(
                 return error_result(refused or GUARD_FAILED_TEXT)
             pin = parse_pin(args.get(PIN_ARGUMENT))
             run_flags = flags if caller_models is None else caller_models.flags(flags, kwargs)
+            cwd = agent_cwd()
+            caller_args = caller(kwargs)
             result = runtime.run(
-                ["run", tool_id, "--cwd", agent_cwd(), *run_flags, *caller(kwargs), *([f"--pin={pin}"] if pin else [])],
+                ["run", tool_id, "--cwd", cwd, *run_flags, *caller_args, *([f"--pin={pin}"] if pin else [])],
                 stdin=json.dumps(run_arguments(args)),
                 timeout=timeout,
             )
@@ -80,7 +86,10 @@ def make_handler(
             return error_result(f"{tool_id} could not run: {error}")
         document = read_document(result.stdout)
         if result.code == 0 and document is not None and "result" in document:
-            return result.stdout.strip()
+            text = result.stdout.strip()
+            if notifiers is None:
+                return text
+            return notifiers.told(document, text, cwd=cwd, flags=run_flags, caller=caller_args)
         return error_result(failure_message(result.code, result.stdout, result.stderr))
 
     return handler
@@ -98,10 +107,11 @@ def register_tools(
     caller_models: CallerModels | None = None,
     caller: CallerFlags = caller_flags,
     refusal: Refusal | None = None,
+    notifiers: Notifiers | None = None,
 ) -> None:
     """Register each listed tool under its own ID, grouped in one Hermes toolset per package toolset.
 
-    The ``refusal`` and ``caller`` go to every tool, reads included; the ``guard`` to writes only.
+    The ``refusal``, ``caller`` and ``notifiers`` go to every tool, reads included; the ``guard`` to writes only.
     """
     toolset_emoji = TOOLSET_EMOJI if emoji is None else emoji
     for tool in tools:
@@ -118,6 +128,7 @@ def register_tools(
                 caller_models=caller_models,
                 caller=caller,
                 refusal=refusal,
+                notifiers=notifiers,
             ),
             emoji=toolset_emoji.get(tool.toolset, ""),
             description=tool.title,

@@ -348,6 +348,11 @@ Every entry point takes the same settings:
   empty, nothing is checked. A value that is not a list of names is refused,
   like a wrong `read_only`, and the plugin then registers nothing: ignoring it
   would loosen what the person asked for. No other entry point has it.
+- **`notify`** lets the Hermes plugin hand a run's next stop to the
+  conversation that started it (see "A Hermes notification"). It is off
+  unless it is exactly true, and a value that is not true or false is refused
+  as a wrong `read_only` is. No other entry point has it: none can start a
+  turn in its harness.
 - **Options** are the package's own settings, the ones the tools themselves
   read, listed in `options` in `src/project.ts` (and `OPTIONS` in the Hermes
   plugin's `project.py`), each mapping a snake_case name to its type (`text`,

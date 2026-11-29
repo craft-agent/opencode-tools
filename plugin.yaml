@@ -77,6 +77,9 @@ config_schema:
   require_plugins:
     type: list
     description: The Hermes plugins that must be loaded; while one is not, every write is refused before it is approved.
+  notify:
+    type: bool
+    description: "Hands a run's next stop to the chat that started it. Needs plugins.entries.opencode-tools.allow_gateway_injection: true as well. Off by default."
   emoji:
     type: dict
     description: 'The emoji shown beside each toolset, by toolset name; "" shows none. Merged over the package''s emoji.'

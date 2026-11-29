@@ -8,7 +8,7 @@ import unittest
 from typing import Any
 from unittest import mock
 
-from support import StubContext, project, settings
+from support import FakeCliCase, StubContext, project, settings
 
 
 class SettingsFlagsTest(unittest.TestCase):
@@ -227,6 +227,27 @@ class RequirePluginsSettingTest(unittest.TestCase):
 
     def test_it_is_no_flag_of_list_or_run(self) -> None:
         self.assertEqual(settings.settings_flags(StubContext({"require_plugins": ["guard"]})), [])
+
+
+class NotifySettingTest(FakeCliCase):
+    def test_it_is_off_unless_it_is_true(self) -> None:
+        for config, expected in (({}, False), ({"notify": None}, False), ({"notify": False}, False), ({"notify": True}, True)):
+            with self.subTest(config=config):
+                self.assertIs(settings.notify_setting(StubContext(config)), expected)
+
+    def test_a_value_that_is_no_boolean_is_refused(self) -> None:
+        for value in ("true", "", 1, 0, [], {}):
+            with self.subTest(value=value), self.assertRaises(settings.SettingsError) as error:
+                settings.notify_setting(StubContext({"notify": value}))
+            self.assertEqual(str(error.exception), 'setting "notify" must be true or false')
+
+    def test_a_refused_value_registers_no_tool(self) -> None:
+        with self.assertLogs(level="WARNING"):
+            ctx = self.register({"notify": "yes"})
+        self.assertEqual(ctx.tools, {})
+
+    def test_it_is_no_flag_of_list_or_run(self) -> None:
+        self.assertEqual(settings.settings_flags(StubContext({"notify": True})), [])
 
 
 class EmojiSettingTest(unittest.TestCase):
