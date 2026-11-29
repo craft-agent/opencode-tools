@@ -836,6 +836,13 @@ The settings, messages, README, skills and code use one vocabulary:
 - **Which models a caller answers with is a setting, not part of `caller`.**
   `src/core/` reads `caller_models` as it reads any setting and compares the
   names; an entry point that learns the model from its harness adds it there.
+- **The Hermes plugin adds the model its session last answered with.** Hermes
+  calls a plugin's hook after each model request, with the session and the
+  model, so a fallback or a model changed in the middle of a conversation is
+  the one compared. The plugin keeps the last model of each session in
+  memory, for the life of its process, and passes it with each call, after
+  the names the person configured. It is nothing about a run, and no record
+  of one. A name the flag cannot carry, one with a comma, is not passed.
 - **The binding is cooperation, not protection.** It keeps callers that use
   the tools apart. Any process that can reach the service can act on every
   session, and nothing in the package says otherwise.
