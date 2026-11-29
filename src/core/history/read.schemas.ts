@@ -1,15 +1,17 @@
 import { z } from "zod"
 import { MAX_ID, MAX_MODEL_TEXT } from "../service/schemas"
 import { MAX_DAYS, type Period } from "./period"
+import { tokensSchema, usageOutputFields } from "./read.usage.schemas"
 import { SESSION_KINDS, type SessionFilters } from "./sessions"
+import { GROUP_FIELDS, MAX_GROUP_FIELDS, type GroupField, type UsagePeriod } from "./usage"
 
 /** The methods of `opencode_history_read`, in the order the schema lists them; a method is added here, in `read.arguments.ts`, in `CheckedCall` and in the dispatch of `read.tool.ts`. */
-export const HISTORY_READ_METHODS = ["list", "get"] as const
+export const HISTORY_READ_METHODS = ["list", "get", "usage"] as const
 
 /** One method of `opencode_history_read`. */
 export type HistoryReadMethod = (typeof HISTORY_READ_METHODS)[number]
 
-/** The most sessions a read asks the service for at a time. */
+/** The most sessions, or messages, a read asks the service for at a time. */
 export const HISTORY_PAGE_SIZE = 200
 /** The most pages `list` follows: a person's service may hold far more sessions than a period needs. */
 export const MAX_HISTORY_PAGES = 50
@@ -26,7 +28,9 @@ const MAX_TIMEZONE_TEXT = 64
 export const historyReadInput = z.object({
   method: z
     .enum(HISTORY_READ_METHODS)
-    .describe("What to read: `list` the sessions of a period, `get` one session with its subagents' sessions."),
+    .describe(
+      "What to read: `list` the sessions of a period, `get` one session with its subagents' sessions, `usage` the tokens the sessions used in a period.",
+    ),
   session: z
     .string()
     .min(1)
@@ -38,14 +42,14 @@ export const historyReadInput = z.object({
     .max(MAX_TIME_TEXT)
     .optional()
     .describe(
-      "Method `list`: the start of the period, a date (`2026-03-01`) or an ISO 8601 date-time; the period runs from it up to but not including `to`. Left out, the period has no start.",
+      "Methods `list` and `usage`: the start of the period, a date (`2026-03-01`) or an ISO 8601 date-time; the period runs from it up to but not including `to`. Left out, `list` has no start; `usage` needs `from` or `days`.",
     ),
   to: z
     .string()
     .max(MAX_TIME_TEXT)
     .optional()
     .describe(
-      "Method `list`: the end of the period, a date or an ISO 8601 date-time, not included; a date is the start of that day. Left out, the period has no end.",
+      "Methods `list` and `usage`: the end of the period, a date or an ISO 8601 date-time, not included; a date is the start of that day. Left out, `list` has no end and `usage` ends now.",
     ),
   days: z
     .number()
@@ -54,38 +58,46 @@ export const historyReadInput = z.object({
     .max(MAX_DAYS)
     .optional()
     .describe(
-      `Method \`list\`: the last N calendar days, today included, 1 to ${MAX_DAYS}; not together with \`from\` or \`to\`.`,
+      `Methods \`list\` and \`usage\`: the last N calendar days, today included, 1 to ${MAX_DAYS}; not together with \`from\` or \`to\`.`,
     ),
   timezone: z
     .string()
     .max(MAX_TIMEZONE_TEXT)
     .optional()
     .describe(
-      "Method `list`: an IANA time zone name such as `Asia/Tokyo`; reads a date or a time written without an offset, and cuts a day. Left out, the machine's.",
+      "Methods `list` and `usage`: an IANA time zone name such as `Asia/Tokyo`; reads a date or a time written without an offset, and cuts a day. Left out, the machine's.",
     ),
   directory: z
     .string()
     .optional()
-    .describe("Method `list`: an absolute path; keeps the sessions of that directory and of any directory below it."),
-  agent: z.string().max(MAX_ID).optional().describe("Method `list`: keeps the sessions whose agent is exactly this."),
+    .describe(
+      "Methods `list` and `usage`: an absolute path; keeps the sessions of that directory and of any directory below it.",
+    ),
+  agent: z
+    .string()
+    .max(MAX_ID)
+    .optional()
+    .describe(
+      "Method `list`: keeps the sessions whose agent is exactly this. Method `usage`: keeps the messages written by exactly this agent.",
+    ),
   model: z
     .string()
     .max(MAX_MODEL_TEXT)
     .optional()
     .describe(
-      "Method `list`: keeps the sessions on this model, written `<provider>/<model>` or as the model's id alone, exactly; with `#<variant>` the variant has to match too.",
+      "Method `list`: keeps the sessions on this model, written `<provider>/<model>` or as the model's id alone, exactly; with `#<variant>` the variant has to match too. Method `usage`: the same, for the messages written on it.",
     ),
   kind: z
     .enum(SESSION_KINDS)
     .optional()
     .describe(
-      "Method `list`: `root` keeps the sessions with no parent, `subagent` those a run started as subagents, `all` both; `root` when left out.",
+      "Methods `list` and `usage`: `root` keeps the sessions with no parent, `subagent` those a run started as subagents, `all` both; `root` for `list` and `all` for `usage` when left out.",
     ),
   own: z
     .boolean()
     .optional()
     .describe(
-      "Method `list`: true keeps only the caller's own runs and their subagents; false or left out, every session.",
+      "Methods `list` and `usage`: true keeps only the caller's own runs and their subagents; false or left out, every session.",
     ),
   archived: z
     .boolean()
@@ -108,16 +120,16 @@ export const historyReadInput = z.object({
     .boolean()
     .optional()
     .describe(
-      "Methods `list` and `get`: true adds each session's cost in US dollars, as the service recorded it; 0 where a provider reports none.",
+      "Methods `list`, `get` and `usage`: true adds each session's cost, or the usage's, in US dollars, as the service recorded it; 0 where a provider reports none.",
     ),
-})
-
-const tokensSchema = z.object({
-  input: z.number(),
-  output: z.number(),
-  reasoning: z.number(),
-  cache_read: z.number(),
-  cache_write: z.number(),
+  group_by: z
+    .array(z.enum(GROUP_FIELDS))
+    .min(1)
+    .max(MAX_GROUP_FIELDS)
+    .optional()
+    .describe(
+      `Method \`usage\`: how to group the messages, 1 to ${MAX_GROUP_FIELDS} of \`model\`, \`agent\`, \`directory\`, \`kind\` and \`day\`, none twice; \`model\` when left out.`,
+    ),
 })
 
 const sessionSchema = z.object({
@@ -156,13 +168,15 @@ export const historyReadOutput = z.object({
   service_started: z.boolean().describe("True when this call found no service running and started one."),
   period: periodSchema
     .optional()
-    .describe("Method `list`, present when the period has a start or an end: the period that was read, in UTC."),
+    .describe(
+      "Methods `list` and `usage`: the period that was read, in UTC; for `list` present when it has a start or an end.",
+    ),
   sessions: z.array(sessionSchema).optional().describe("Method `list`: the matching sessions, newest update first."),
   total: z
     .number()
     .optional()
     .describe(
-      "Methods `list` and `get`: how many sessions there are among those that were read, before the size limit.",
+      "Methods `list` and `get`: how many sessions there are among those that were read, before the size limit. Method `usage`: how many groups there are, before the size limit.",
     ),
   offset: z.number().optional().describe("Method `list`: how many matching sessions were skipped."),
   next_offset: z
@@ -172,18 +186,21 @@ export const historyReadOutput = z.object({
   truncated: z
     .boolean()
     .optional()
-    .describe("Methods `list` and `get`: true when sessions were left out of the result."),
+    .describe(
+      "Methods `list` and `get`: true when sessions were left out of the result. Method `usage`: true when groups were left out; `totals` still count everything that was read.",
+    ),
   more: z
     .boolean()
     .optional()
     .describe(
-      "Methods `list` and `get`, present and true when the reading stopped before the end of what there is: `total` is then a lower bound.",
+      "Methods `list` and `get`, present and true when the reading stopped before the end of what there is: `total` is then a lower bound. Method `usage`: the list of sessions was left before the start of the period, so the oldest sessions are not counted.",
     ),
   session: sessionSchema.optional().describe("Method `get`: the session that was asked for."),
   subagents: z
     .array(sessionSchema)
     .optional()
     .describe("Method `get`: the sessions below it at any depth, oldest created first, each with its `parent`."),
+  ...usageOutputFields,
 })
 
 /** The arguments of a call of `opencode_history_read`. */
@@ -201,6 +218,17 @@ type Shown = { titles: boolean; costs: boolean }
 export type CheckedCall =
   | ({ method: "list"; period: Period; filters: SessionFilters; offset: number } & Shown)
   | ({ method: "get"; session: string } & Shown)
+  | {
+      method: "usage"
+      period: UsagePeriod
+      /** By session: the directory, the kind and `own`; archived sessions always count. */
+      filters: SessionFilters
+      /** By message: the agent that wrote it, and the model it was written on. */
+      agent?: string
+      model?: string
+      groupBy: readonly GroupField[]
+      costs: boolean
+    }
 
 /** The checked call of one method. */
 export type CallOf<Method extends HistoryReadMethod> = Extract<CheckedCall, { method: Method }>

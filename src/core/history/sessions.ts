@@ -71,7 +71,7 @@ function isUnder(directory: string, root: string): boolean {
 }
 
 /** Whether `wanted` names the model: with its provider or without, and with its variant, `default` standing for none, where `wanted` has one. */
-function modelMatches(wanted: string, model: NonNullable<HistorySession["model"]>): boolean {
+export function modelMatches(wanted: string, model: NonNullable<HistorySession["model"]>): boolean {
   const variant = `${VARIANT_SEPARATOR}${model.variant ?? VARIANT_DEFAULT}`
   return [model.id, `${model.providerID}${PROVIDER_SEPARATOR}${model.id}`].some(
     (name) => wanted === name || wanted === `${name}${variant}`,

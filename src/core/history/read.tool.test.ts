@@ -30,8 +30,8 @@ describe("the spec", () => {
     ])
   })
 
-  test("has both methods, and every argument is one of the table's", () => {
-    expect(HISTORY_READ_METHODS).toEqual(["list", "get"])
+  test("has its three methods, and every argument is one of the table's", () => {
+    expect(HISTORY_READ_METHODS).toEqual(["list", "get", "usage"])
     expect(Object.keys(opencodeHistoryRead.input.shape).sort()).toEqual(
       [
         "agent",
@@ -40,6 +40,7 @@ describe("the spec", () => {
         "days",
         "directory",
         "from",
+        "group_by",
         "kind",
         "method",
         "model",
@@ -85,6 +86,33 @@ describe("the spec", () => {
       expect(description).toContain(text)
     }
   })
+
+  test("says what usage counts, what it needs, how it groups, and what a result that could not read everything says", () => {
+    const { description } = opencodeHistoryRead
+    for (const text of [
+      "`usage` totals the tokens the sessions used in a period",
+      "assistant messages created in it",
+      "each message whole, under its own model and agent",
+      "on the day it was created on in `timezone`",
+      "in its session's directory and kind",
+      "A session's own `tokens` are not used, and archived sessions count",
+      "It needs a period, `days` or `from`",
+      "`kind` (`all` when left out)",
+      "`agent` and `model` choose messages",
+      "`group_by` is 1 to 5 of `model`, `agent`, `directory`, `kind` and `day`",
+      "a `model` in a group is `<provider>/<model>` without its variant",
+      "reads every session's messages, a few sessions at a time, so a long period can take long",
+      "`partial` with `unread`",
+      "not read before the call's time ended or whose read failed",
+      "`messages` still being written",
+      "A message that ended without usage, as a step its provider refused, counts with no tokens",
+      "A narrower period or a longer `wait_seconds` setting reads the rest",
+      "`source`",
+      "No message's content is returned",
+    ]) {
+      expect(description).toContain(text)
+    }
+  })
 })
 
 describe("the arguments", () => {
@@ -104,7 +132,22 @@ describe("the arguments", () => {
     ["get requires a session", { method: "get" }],
     ["an empty session", { method: "get", session: "" }],
     ["an unknown argument", { method: "list", colour: "red" }],
-    ["an unknown method", { method: "usage" }],
+    ["an unknown method", { method: "statistics" }],
+    ["list takes no group_by", { method: "list", group_by: ["model"] }],
+    ["get takes no group_by", { method: "get", session: "ses_a", group_by: ["model"] }],
+    ["usage requires a period", { method: "usage" }],
+    ["usage with a to alone has no period", { method: "usage", to: "2026-03-02" }],
+    ["usage with only a timezone has no period", { method: "usage", timezone: "UTC" }],
+    ["usage takes days or from, not both", { method: "usage", days: 3, from: "2026-03-01" }],
+    ["usage with a from that is not before now", { method: "usage", from: "2999-01-01" }],
+    ["usage takes no offset", { method: "usage", days: 1, offset: 0 }],
+    ["usage takes no titles", { method: "usage", days: 1, titles: true }],
+    ["usage takes no archived", { method: "usage", days: 1, archived: true }],
+    ["usage takes no session", { method: "usage", days: 1, session: "ses_a" }],
+    ["an empty group_by", { method: "usage", days: 1, group_by: [] }],
+    ["a group_by that repeats a field", { method: "usage", days: 1, group_by: ["model", "agent", "model"] }],
+    ["a group_by with an unknown field", { method: "usage", days: 1, group_by: ["colour"] }],
+    ["a group_by that is not a list", { method: "usage", days: 1, group_by: "model" }],
   ]
 
   test.each(refused)("%s: invalid_argument, before any service is contacted", async (_name, args) => {
@@ -129,11 +172,14 @@ describe("the service", () => {
     expect(runtime.started).toHaveLength(1)
   })
 
-  test("is said not to have been started by either method, when it was running", async () => {
+  test("is said not to have been started by any method, when it was running", async () => {
     const { service, ctx } = historySetup()
     held(service, "ses_a")
     for (const method of HISTORY_READ_METHODS) {
-      const result = await readHistory({ method, ...(method === "get" && { session: "ses_a" }) }, ctx)
+      const result = await readHistory(
+        { method, ...(method === "get" && { session: "ses_a" }), ...(method === "usage" && { days: 1 }) },
+        ctx,
+      )
       expect([result.method, result.service_started]).toEqual([method, false])
     }
   })
