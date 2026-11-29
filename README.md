@@ -205,10 +205,11 @@ A list holds at most 100 entries, keeps to a size and says when it left some
 out. `ready` answers one line when nothing is wrong, and the findings
 otherwise; an agent that is a subagent, or one OpenCode hides for its own
 use, is a finding, and so is a model that cannot call tools. `status` gives
-each role its agent, policy, model, alternate and `caller_model`. `models`
-says of each model whether it can call tools; without `provider` it lists
-the models a start can name, which are those of the allowed providers that
-can. `ready` with `model` checks the model a start would name instead of the
+each role its agent, policy, model, alternate and `caller_model`, and the
+`caller_models` setting. `models` says of each model whether it can call
+tools and marks the caller's own (`callers_own`); without `provider` it
+lists the models a start can name, which are those of the allowed providers
+that can. `ready` with `model` checks the model a start would name instead of the
 role's own. No result holds the service's address, its password or a
 value from OpenCode's configuration files; the roles are the tools' own
 setting.
@@ -260,6 +261,15 @@ A start can name a `model`, written `<provider>/<model>` with an optional
   `model`.
 - **A subagent runs on its own agent's model**, and on the run's only where
   its agent names none.
+- **A run is refused on a model its caller answers with**, unless its role
+  says `caller_model: allow`: the caller would otherwise check work its own
+  model did. The `caller_models` setting names those models; no protocol
+  tells a tool its caller's model, so a person writes it down, and under
+  Hermes the plugin adds the conversation's own. With none known nothing is
+  refused, and `status` shows the list as empty. Two names are the same
+  model when they are equal without the provider, the case and a dated
+  snapshot's suffix, or when OpenCode lists one as another name of the
+  other, as it does a speed tier.
 
 A run that works is corrected, stopped and copied by three tools, each of
 which takes the run's `session`:
@@ -665,6 +675,7 @@ variable, and a setting in Hermes's configuration wins over the variable too.
 | `protected_dirs`    | `--protected-dirs`    | `OPENCODE_TOOLS_PROTECTED_DIRS`    | checkouts no write run may start in; unset, none                                                                                    |
 | `worktree_root`     | `--worktree-root`     | `OPENCODE_TOOLS_WORKTREE_ROOT`     | where a run's worktree is made, as an absolute path; unset, `opencode-tools/worktrees` under `XDG_DATA_HOME`, else `~/.local/share` |
 | `allowed_providers` | `--allowed-providers` | `OPENCODE_TOOLS_ALLOWED_PROVIDERS` | the providers a start can name a model of, by id as OpenCode lists them; unset, a start can name none                               |
+| `caller_models`     | `--caller-models`     | `OPENCODE_TOOLS_CALLER_MODELS`     | the models the calling agent answers with, each with or without its provider; unset, no run is refused for its model                |
 | `wait_seconds`      | `--wait-seconds`      | `OPENCODE_TOOLS_WAIT_SECONDS`      | how long one call may take as a whole, a wait included, in seconds; default 50, 1 to 3300                                           |
 
 The settings from `roles` down are the package's own, and each arrives with
