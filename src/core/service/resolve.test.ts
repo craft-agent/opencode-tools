@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test"
 import type { Role } from "../role"
 import type { AgentEntry, ModelEntry } from "./reply"
-import { modelRefOf, resolveRole, type ResolveInput } from "./resolve"
+import { modelRefOf, resolveRole, usableModel, type ResolveInput } from "./resolve"
 
 const agent = (fields: Partial<AgentEntry> = {}): AgentEntry => ({
   id: "plan",
@@ -162,6 +162,96 @@ describe("resolveRole: a model a caller names", () => {
     expect(codes(resolved)).toEqual(["variant_unavailable"])
     expect(resolved.model).toMatchObject({ id: "m1", variant: "max" })
     expect(resolved.source).toBe("named")
+  })
+})
+
+describe("resolveRole: the role's choice", () => {
+  const choice = { providerID: "acme", id: "m1", variant: "low" }
+  const gone = { providerID: "acme", id: "gone" }
+  const allowed = { allowedProviders: ["acme"] }
+
+  test("comes before the role's model, when it passes the checks of a named one", () => {
+    const resolved = resolve({ choice, ...allowed, role: { ...role, model: "acme/other" } })
+    expect(resolved.findings).toEqual([])
+    expect(resolved.model).toEqual(choice)
+    expect(resolved.source).toBe("choice")
+    expect(resolved.dropped).toBeUndefined()
+  })
+
+  test("gives way to a named model, which is not checked against it", () => {
+    const named = { providerID: "acme", id: "m1" }
+    const resolved = resolve({ named, choice: { providerID: "globex", id: "gone" }, ...allowed })
+    expect(resolved.model).toEqual(named)
+    expect(resolved.source).toBe("named")
+    expect(resolved.dropped).toBeUndefined()
+  })
+
+  test("is allowed without its provider being allowed when it is the role's model or alternate", () => {
+    expect(resolve({ choice, role: { ...role, model: "acme/m1#high" } }).source).toBe("choice")
+    expect(resolve({ choice, role: { ...role, alternate: "acme/m1" } }).source).toBe("choice")
+  })
+
+  test("is dropped, with no finding, when its provider is no longer allowed", () => {
+    const resolved = resolve({ choice, allowedProviders: ["globex"] })
+    expect(resolved.findings).toEqual([])
+    expect(resolved.dropped).toEqual(choice)
+    expect(resolved.model).toEqual(fallback)
+    expect(resolved.source).toBe("default")
+  })
+
+  test("is dropped when the service no longer lists it, and the role's model applies", () => {
+    const resolved = resolve({ choice: gone, ...allowed, role: { ...role, model: "acme/m1" } })
+    expect(resolved.findings).toEqual([])
+    expect(resolved.dropped).toEqual(gone)
+    expect(resolved.model).toEqual({ providerID: "acme", id: "m1" })
+    expect(resolved.source).toBe("role")
+  })
+
+  test("is dropped when it cannot call tools", () => {
+    const tiny = model({ id: "tiny", capabilities: { tools: false } })
+    const resolved = resolve({ models: [model(), tiny], choice: { providerID: "acme", id: "tiny" }, ...allowed })
+    expect(resolved.findings).toEqual([])
+    expect(resolved.dropped).toEqual({ providerID: "acme", id: "tiny" })
+    expect(resolved.source).toBe("default")
+  })
+
+  test("is dropped when the model has not its variant", () => {
+    const own = { providerID: "acme", id: "m1" }
+    const resolved = resolve({ choice: { ...own, variant: "max" }, ...allowed, agents: [agent({ model: own })] })
+    expect(resolved.findings).toEqual([])
+    expect(resolved.dropped).toMatchObject({ variant: "max" })
+    expect(resolved.source).toBe("agent")
+  })
+
+  test("is dropped, and the findings that follow are the role's own", () => {
+    const resolved = resolve({ choice: gone, ...allowed, role: { ...role, model: "acme/other" } })
+    expect(codes(resolved)).toEqual(["model_unavailable"])
+    expect(resolved.dropped).toEqual(gone)
+    expect(resolved.model).toBeUndefined()
+  })
+
+  test("is dropped before a run with no model anywhere is refused", () => {
+    const resolved = resolve({ models: [], choice, ...allowed, fallback: undefined })
+    expect(codes(resolved)).toEqual(["no_model"])
+    expect(resolved.dropped).toEqual(choice)
+  })
+})
+
+describe("usableModel", () => {
+  const listed = [model({ variants: [{ id: "low" }] }), model({ id: "tiny", capabilities: { tools: false } })]
+  const usable = (ref: { providerID: string; id: string; variant?: string }) => usableModel(listed, ref)
+
+  test("is true for a listed model that can call tools, with no variant, `default` or one of its own", () => {
+    expect(usable({ providerID: "acme", id: "m1" })).toBe(true)
+    expect(usable({ providerID: "acme", id: "m1", variant: "default" })).toBe(true)
+    expect(usable({ providerID: "acme", id: "m1", variant: "low" })).toBe(true)
+  })
+
+  test("is false for a model not listed, one that cannot call tools and a variant the model lacks", () => {
+    expect(usable({ providerID: "acme", id: "gone" })).toBe(false)
+    expect(usable({ providerID: "globex", id: "m1" })).toBe(false)
+    expect(usable({ providerID: "acme", id: "tiny" })).toBe(false)
+    expect(usable({ providerID: "acme", id: "m1", variant: "max" })).toBe(false)
   })
 })
 

@@ -9,7 +9,7 @@ export type ModelRef = ModelId & { variant?: string }
 /** One thing wrong with a role's agent or model. */
 export type RoleFinding = { code: FindingCode; message: string }
 /** Where a start's model comes from. */
-export type ModelSource = "named" | "role" | "agent" | "default"
+export type ModelSource = "named" | "choice" | "role" | "agent" | "default"
 /** What a role is resolved against. */
 export type ResolveInput = {
   name: string
@@ -20,6 +20,8 @@ export type ResolveInput = {
   fallback: ModelId | undefined
   /** The model a caller names for this start. */
   named?: ModelRef
+  /** The role's choice on the session, when it holds one. */
+  choice?: ModelRef
   /** The `allowed_providers` setting. */
   allowedProviders: readonly string[]
 }
@@ -31,11 +33,14 @@ export type ResolvedRole = {
   model?: ModelRef
   /** Where `model` comes from; present whenever `model` is. */
   source?: ModelSource
+  /** The choice, when it no longer passed and was left aside. */
+  dropped?: ModelRef
   /** What is wrong with the agent or the model; empty when a run can start. */
   findings: RoleFinding[]
 }
 
-type Resolution = { model?: ModelRef; source?: ModelSource; findings: RoleFinding[] }
+type Resolution = { model?: ModelRef; source?: ModelSource; dropped?: ModelRef; findings: RoleFinding[] }
+type Candidate = { ref: ModelRef; source: ModelSource }
 
 /** The modes in which an agent can hold a run; `all` can run as a primary agent, and any other mode, `subagent` or one a later service adds, cannot. */
 const RUNNING_MODES = ["primary", "all"]
@@ -43,6 +48,7 @@ const RUNNING_MODES = ["primary", "all"]
 /** Whose model each source is, for a message. */
 const WHOSE: Readonly<Record<ModelSource, (name: string) => string>> = {
   named: () => "The named",
+  choice: (name) => `Role ${name}'s chosen`,
   role: (name) => `Role ${name}'s`,
   agent: (name) => `Role ${name}'s agent's own`,
   default: () => "The service's default",
@@ -95,10 +101,7 @@ function providerFindings(input: ResolveInput, named: ModelRef): RoleFinding[] {
 }
 
 /** The model a run starts with and where it comes from: the first of the named model, the role's, the agent's when the service lists it, and the service's default. */
-function candidateOf(
-  input: ResolveInput,
-  agent: AgentEntry | undefined,
-): { ref: ModelRef; source: ModelSource } | undefined {
+function candidateOf(input: ResolveInput, agent: AgentEntry | undefined): Candidate | undefined {
   const { named, role, models, fallback } = input
   if (named !== undefined) return { ref: named, source: "named" }
   const own = role.model === undefined ? undefined : modelRefOf(role.model)
@@ -110,32 +113,25 @@ function candidateOf(
   return fallback ? { ref: fallback, source: "default" } : undefined
 }
 
-/**
- * The model a run under the role starts with, as the service resolves it: the
- * model a caller names, which must be one it may name; else the role's own;
- * else the agent's, when the service lists it; else the service's default. The
- * model found must be one the service lists, where that can be told, and must
- * be able to call tools.
- */
-function resolveModel(input: ResolveInput, agent: AgentEntry | undefined): Resolution {
-  const { name, models, named } = input
-  if (named !== undefined) {
-    const refused = providerFindings(input, named)
+/** Whether the service lists the model, it can call tools, and its variant is the model's: a model a session can be on. */
+export function usableModel(models: readonly ModelEntry[], ref: ModelRef): boolean {
+  const entry = models.find((model) => sameModel(ref, model))
+  return entry !== undefined && entry.capabilities.tools && variantFindings(ref, entry).length === 0
+}
+
+/** The candidate checked: a model a caller names or chose must be one it may name; any must be one the service lists, where that can be told, and must be able to call tools. */
+function checkedModel(input: ResolveInput, candidate: Candidate): Resolution {
+  const { name, models } = input
+  const { ref, source } = candidate
+  if (source === "named" || source === "choice") {
+    const refused = providerFindings(input, ref)
     if (refused.length > 0) return { findings: refused }
   }
-  const candidate = candidateOf(input, agent)
-  if (candidate === undefined) {
-    return refusal(
-      "no_model",
-      `Role ${name} names no model, its agent has none the service can use, and the service has no default model.`,
-    )
-  }
-  const { ref, source } = candidate
   const entry = models.find((model) => sameModel(ref, model))
   const written = cleaned(modelText({ ...ref, variant: undefined }))
   if (entry === undefined) {
-    if (source === "named" || source === "role") {
-      const subject = source === "named" ? `Model ${written}` : `Role ${name}'s model ${written}`
+    if (source === "named" || source === "choice" || source === "role") {
+      const subject = source === "role" ? `Role ${name}'s model ${written}` : `Model ${written}`
       return refusal(
         "model_unavailable",
         `${subject} is not a model the service can use here; method models lists a provider's.`,
@@ -147,6 +143,33 @@ function resolveModel(input: ResolveInput, agent: AgentEntry | undefined): Resol
     return refusal("model_no_tools", `${WHOSE[source](name)} model ${written} cannot call tools, which a run needs.`)
   }
   return { model: ref, source, findings: source === "default" ? [] : variantFindings(ref, entry) }
+}
+
+/**
+ * The model a run under the role starts with, as the service resolves it: the
+ * model a caller names, which must be one it may name; else the role's choice,
+ * checked as a named model is, and left aside when it no longer passes; else
+ * the role's own; else the agent's, when the service lists it; else the
+ * service's default. The model found must be one the service lists, where
+ * that can be told, and must be able to call tools.
+ */
+function resolveModel(input: ResolveInput, agent: AgentEntry | undefined): Resolution {
+  const { name, named, choice } = input
+  let dropped: ModelRef | undefined
+  if (named === undefined && choice !== undefined) {
+    const chosen = checkedModel(input, { ref: choice, source: "choice" })
+    if (chosen.findings.length === 0) return chosen
+    dropped = choice
+  }
+  const candidate = candidateOf(input, agent)
+  const resolution =
+    candidate === undefined
+      ? refusal(
+          "no_model",
+          `Role ${name} names no model, its agent has none the service can use, and the service has no default model.`,
+        )
+      : checkedModel(input, candidate)
+  return dropped === undefined ? resolution : { ...resolution, dropped }
 }
 
 /** Resolves a role against what a loaded directory offers, as the service will: pure. */
@@ -173,5 +196,5 @@ export function resolveRole(input: ResolveInput): ResolvedRole {
   }
   const resolution = resolveModel(input, agent)
   findings.push(...resolution.findings)
-  return { agent, model: resolution.model, source: resolution.source, findings }
+  return { agent, model: resolution.model, source: resolution.source, dropped: resolution.dropped, findings }
 }
