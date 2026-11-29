@@ -40,7 +40,8 @@ tagged `v<version>`; consumers pin a tag or the same npm version.
   disagrees with the service.
 - **A session belongs to its caller.** Every tool that lists, reads or acts on
   a session checks its binding first; another caller's session, or a person's
-  own, answers as one that does not exist.
+  own, answers as one that does not exist. The history read is the one
+  exception: it lists every session, and returns no content.
 - **A run's ruleset holds denies, asks and narrow allows.** A broad allow
   reopens what a subagent denies itself. A request is answered `once` or
   `reject`, never for the session, and what no caller may approve is a deny,
