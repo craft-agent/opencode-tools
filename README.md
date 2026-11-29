@@ -216,7 +216,7 @@ setting.
 | `opencode_run_start`       | add       | starts or continues a run under a role whose policy is `read-only`       |
 | `opencode_run_start_write` | overwrite | starts or continues a run under a role whose policy is `write`           |
 | `opencode_run_steer`       | add       | adds a message to a running turn                                         |
-| `opencode_run_interrupt`   | overwrite | stops a running turn; nothing is rolled back                             |
+| `opencode_run_interrupt`   | overwrite | stops a run with its subagents and background commands; no rollback      |
 | `opencode_run_fork`        | add       | copies an idle session, with its binding                                 |
 
 A start takes a `role`, a `brief`, and either a `directory` for a new
@@ -225,7 +225,40 @@ Git worktree. The call sets the session up with the role's agent, model and
 rules, reads it back, and sends the brief only when the service reports the
 session as it was set up. It returns once the brief is admitted and does not
 wait for the turn. A session can change its role between turns: one that
-planned can go on to build, through the write tool.
+planned can go on to build, through the write tool. With `fork` and a
+`session`, a start copies the session first and runs on the copy, which it
+removes again when it cannot go on; the session itself is not written to.
+
+A run that works is corrected, stopped and copied by three tools, each of
+which takes the run's `session`:
+
+- **`opencode_run_steer` never starts a turn.** OpenCode delivers a steer at
+  the session's next step, after the tool calls in flight, and starts a turn
+  with one sent to a session that has stopped. So the message is sent in the
+  form that does not wake a session, a run with nothing active is refused
+  (reason `not_running`), and a message whose turn ended before reading it is
+  withdrawn. The result says `when` the run reads it: `read`, `next_step`, or
+  `after_request` for a run paused on a request of its own.
+- **`opencode_run_interrupt` stops the whole run.** OpenCode's own interrupt
+  stops one session, and neither its subagents nor the commands it moved to
+  the background; and the report of a subagent or a command that ends wakes
+  the session that started it, also one that was just stopped. So what is
+  below the run's own session is stopped first, the run's own session after
+  it, and the call looks again until nothing is active, for 20 seconds at
+  most (`timed_out`). The caller's unread messages are withdrawn and
+  counted.
+- **An interrupt rolls nothing back**, and its result says so: files,
+  commits and whatever left the machine stay as the run left them.
+- **Background commands are stopped through an experimental route of
+  OpenCode.** On a service without it the sessions are stopped all the same
+  and the result says `background_unchecked`.
+- **`opencode_run_fork` copies an idle run's session**: its history, in the
+  same worktree, bound to the same caller and role. OpenCode copies a
+  session's metadata as it is, so the tool writes the binding again without
+  the mark of the start that made the source, reads the copy back, and
+  removes it where that fails. A run with something active is refused: the
+  copy would end on a brief without an answer. A read gives `forked_from`
+  for a run that is a copy.
 
 `opencode_run_read` follows a run by its `method`:
 
@@ -238,7 +271,9 @@ planned can go on to build, through the write tool.
 | `changes`  | the files the newest turn changed, with line counts, and their patches on request |
 
 A run's state is read from the service each time; the tools keep no record
-of a run.
+of a run. A run that has ended can run again with no start: when a command
+it left in the background ends, or a subagent of it does, OpenCode wakes
+the session with the report.
 
 | State         | Means                                                                                        |
 | ------------- | -------------------------------------------------------------------------------------------- |
@@ -324,6 +359,32 @@ each a request and a decision:
 | `opencode_instruction_read`   | read      | the instruction entries of a session             |
 | `opencode_instruction_set`    | overwrite | sets an entry the session keeps across its turns |
 | `opencode_instruction_remove` | overwrite | removes an entry                                 |
+
+An instruction entry is a text OpenCode keeps on a session beside a key and
+puts in front of its agent at every turn. The agent is told once of an entry
+that is set, changed or removed: at the session's next step while it works,
+else at the head of its next turn. A brief does not have to repeat what an
+entry says.
+
+- **A caller's key is `opencode-tools.<name>`**, given whole, the name of
+  lower-case letters, digits, `_` and `-`, at most 40 characters. A value is a
+  text of at most 8000 characters, and a session holds at most 20 entries of
+  the package.
+- **`opencode-tools.note` is the operating note**, which every start writes.
+  A caller reads it, and can neither set nor remove it.
+- **The tools show the package's entries only.** A session can hold a
+  person's or a plugin's under other keys: `list` counts them and shows
+  neither their keys nor their values.
+- **An entry is a request to the agent, not a rule.** Nothing stops a command
+  that goes against it; what a run may not do is its ruleset's to deny.
+- **A subagent is not told.** A subagent's session has no entries, so an
+  entry reaches it only through the run that starts it. A fork has its
+  source's entries.
+- **The entries are an experimental route of OpenCode.** On a service
+  without it the three tools fail as `upstream_error`, and the operating
+  note goes at the head of each brief instead.
+- A set that changes nothing sends nothing and says so, and a remove of a
+  key that is not there is no error.
 
 ### `history`
 
