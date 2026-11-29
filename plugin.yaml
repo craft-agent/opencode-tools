@@ -60,6 +60,9 @@ config_schema:
   protected_dirs:
     type: list
     description: Checkouts no write run may start in, as absolute paths.
+  worktree_root:
+    type: str
+    description: Where worktrees are made, as an absolute path; defaults to opencode-tools/worktrees under the user's data directory.
   language:
     description: The language of the approval card, such as ja. Defaults to Hermes's display language, else English.
   require_plugins:

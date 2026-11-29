@@ -68,6 +68,7 @@ export {
   readRootsOf,
 } from "./run/options"
 export { readWorktree, refuseProtected, type Worktree } from "./run/worktree"
+export { worktreeRootOf } from "./worktree/layout"
 export {
   REQUEST_TIMEOUT_MS,
   SERVICE_COMMAND,
