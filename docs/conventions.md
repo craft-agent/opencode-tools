@@ -964,22 +964,32 @@ person.
 - **A choice is written only when a caller names a model**, into the
   binding, by role name. A role's own model is never written there: it is
   read from the settings each time, so a person who changes it changes the
-  next turn.
+  next turn. So naming the model the role would run on with no choice takes
+  the choice away, which is also how a caller goes back from one.
 - **A choice is checked again each time it is used**, as a named model is.
   One that no longer passes is dropped, the role's own model applies, and
-  the result says so. The binding is metadata any process can write.
+  the result says so. The binding is metadata any process can write, so a
+  binding whose choices cannot be read is a binding without them, and a
+  start keeps the choices of configured roles only.
 - **A fork keeps its source's choices**, as it keeps the binding, and so
   does a start that forks.
 - **A session something else moved to another model is not moved back.** The
   binding names the model the tools last set. Where the session's model is
   no longer that one, and this start would set that very one again, the
-  session keeps the model it is on, as long as the service lists it and it
-  can call tools; the binding keeps naming the model the tools set. Setting
+  session keeps the model it is on, as long as the service lists it, with
+  its variant, and it can call tools; the binding keeps naming the model
+  the tools set. Setting
   it again would send the session back to a model that was refused, and
   rewrite its prompt cache. A model the caller names for this turn is set,
   and so is the model of a role that resolves to another.
 - **Who moved a session is not asked.** The history says that a model
   changed, with the one before, and not who changed it.
+- **A start that gives up leaves the binding saying what the session
+  holds.** Once the session was set up, the model and the choice the start
+  set stay, as the agent does, and only the mark is taken back. Where
+  setting a continued session up fails halfway, the binding is written
+  back without the model the tools last set: the next start then sets what
+  it resolves, instead of taking a half-made change for another's move.
 - **Nothing switches to a role's `alternate` by itself.** A read of a run
   whose turn failed for a limit, or keeps retrying for one, names the
   alternate of the role its session is bound to. The caller starts again
@@ -987,8 +997,10 @@ person.
   a failed turn would try the refused model first in every new session, and
   would hide from the caller which model did the work.
 - **A limit is told by the type of the error the service wrote**, never by
-  its words: `provider.quota`, `provider.rate-limit`, and a type of the
-  provider's that ends in `-limit`.
+  its words: a type of the provider's that names a quota, a rate or a
+  limit, which is how a wait already tells one it hands back at once. A
+  subagent's limit is not the run's: the run's model does not cure it, so
+  no alternate is named for it.
 - **A run is refused on the model its caller answers with**, unless its
   role says `caller_model: allow`: an agent would otherwise judge or build
   with the model it then accepts the work with. The model compared is the
