@@ -1169,9 +1169,10 @@ installed, and run a project's start command inside the request.
   it, and send its real path. A symlinked spelling is kept as given by the
   service, which then files the session outside its project.
 - **A session with anything unread in its inbox is not moved**, nor one that
-  is running, paused, or whose turn stopped without its end. The move's wake
-  would start a turn nobody set up, in the worktree, on the brief or the
-  report that waited.
+  is running, paused, or whose newest turn has no end written: one that
+  stopped without its end, and for half a minute one that has only just
+  begun or stopped. The move's wake would start a turn nobody set up, in the
+  worktree, on the brief or the report that waited.
 - **The service has loaded the destination before the move is sent.** A
   move into a directory it has not loaded takes as long as loading it, which
   can be most of what a request is given.
@@ -1195,7 +1196,9 @@ installed, and run a project's start command inside the request.
   untracked file and no commit that no branch or tag holds.
 - **Leaving moves the caller's sessions only.** Another caller's and a
   person's own stay, and are counted: the service still reads a session
-  whose directory is gone, and its owner can move it.
+  whose directory is gone, and its owner can move it. A worktree with more
+  sessions than a leave reads is refused, since it would be removed from
+  under sessions the call never saw.
 - **A removal is never forced.** Where git refuses and the worktree is still
   there, the sessions are moved back, so the call can be made again.
 - **A branch is deleted once it has landed**: its tip is an ancestor of
