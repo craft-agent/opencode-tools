@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, test } from "bun:test"
 import { rm, stat } from "node:fs/promises"
+import { withBinding } from "../run/binding"
 import { writesOf } from "../run/control.testing"
 import { cleanup, git } from "../run/git.testing"
 import { readRun } from "../run/read.testing"
@@ -60,6 +61,14 @@ describe("a leave of a worktree whose branch has not landed", () => {
     expect(runOf(setup).location.directory).toBe(setup.directory)
     expect(heldBinding(setup)).toEqual({ ...boundBefore(setup), branch: "main", moved: runOf(setup).time.idle! })
     expect(heldBinding(setup)).not.toHaveProperty("starting")
+  })
+
+  test("keeps the choices and the model its binding holds", async () => {
+    const setup = await enteredSetup({ commit: true })
+    const kept = { choices: { plan: "acme/model-2" }, model: "acme/model-2" }
+    runOf(setup).metadata = withBinding(runOf(setup).metadata, { ...heldBinding(setup)!, ...kept })
+    await leave(setup)
+    expect(heldBinding(setup)).toEqual({ ...boundBefore(setup, kept), branch: "main", moved: runOf(setup).time.idle! })
   })
 
   test("keeps every other key of the session's metadata", async () => {

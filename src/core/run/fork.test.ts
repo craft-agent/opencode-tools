@@ -42,6 +42,14 @@ describe("a fork", () => {
     expect(bindingOf(fakeSession(setup.service, SOURCE).metadata)).toEqual(binding)
   })
 
+  test("keeps the choices and the model its source's binding holds", async () => {
+    const setup = await startSetup()
+    const kept = { choices: { plan: "acme/model-2", build: "globex/model-1#high" }, model: "acme/model-2" }
+    await seedSource(setup, { metadata: withBinding(undefined, expectedBinding(setup, "plan", kept)) })
+    const { session } = await forkOf(SOURCE, setup.ctx)
+    expect(bindingOf(fakeSession(setup.service, session).metadata)).toEqual(expectedBinding(setup, "plan", kept))
+  })
+
   test("has the role of its source, whichever it is", async () => {
     const setup = await startSetup()
     await seedSource(setup, {}, "build")

@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, test } from "bun:test"
 import { rm } from "node:fs/promises"
+import { withBinding } from "../run/binding"
 import { writesOf } from "../run/control.testing"
 import { cleanup, git } from "../run/git.testing"
 import { readRun } from "../run/read.testing"
@@ -69,6 +70,15 @@ describe("an enter at HEAD", () => {
     expect(runOf(setup).time.idle).not.toBe(idleBefore)
     expect(heldBinding(setup)).toEqual({ ...boundBefore(setup), branch: BRANCH, moved: runOf(setup).time.idle! })
     expect(heldBinding(setup)).not.toHaveProperty("starting")
+  })
+
+  test("keeps the choices and the model its binding holds", async () => {
+    const setup = await enterSetup()
+    const run = await seedCompleted(setup)
+    const kept = { choices: { plan: "acme/model-2" }, model: "acme/model-2" }
+    run.metadata = withBinding(run.metadata, boundBefore(setup, kept))
+    await enter(setup, { branch: BRANCH, base: "head" })
+    expect(heldBinding(setup)).toEqual({ ...boundBefore(setup, kept), branch: BRANCH, moved: runOf(setup).time.idle! })
   })
 
   test("keeps every other key of the session's metadata", async () => {

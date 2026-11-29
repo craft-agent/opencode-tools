@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test"
 import { annotations, selectTools, type ToolOptions } from "../tool"
 import { MIN_SERVICE_VERSION } from "./version"
 import { opencodeServiceRead } from "./read"
-import { MAX_ID, MAX_NAME } from "./schemas"
+import { MAX_MODEL_TEXT, MAX_NAME } from "./schemas"
 import { CWD, failure, read, setup } from "./read.testing"
 import { FAKE_ENDPOINT } from "./testing"
 
@@ -256,6 +256,6 @@ describe("what a result keeps of the service's text", () => {
     expect(result.version!.startsWith("9.9.9-xxx")).toBe(true)
     const [role] = result.roles!
     expect(Array.from(role!.agent)).toHaveLength(MAX_NAME)
-    expect(Array.from(role!.model!)).toHaveLength(2 * MAX_ID)
+    expect(Array.from(role!.model!)).toHaveLength(MAX_MODEL_TEXT)
   })
 })

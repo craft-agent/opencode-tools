@@ -70,6 +70,11 @@ export function modelText(ref: { providerID: string; id: string; variant?: strin
     : `${path}${VARIANT_SEPARATOR}${ref.variant}`
 }
 
+/** Whether `name` is written as a role's name is. */
+export function isRoleName(name: string): boolean {
+  return ROLE_NAME_PATTERN.test(name)
+}
+
 function isPlainObject(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value)
 }
@@ -80,7 +85,7 @@ function invalid(message: string): ToolError {
 
 function roleOf(name: string, value: unknown): Role {
   const label = shown(name)
-  if (!ROLE_NAME_PATTERN.test(name)) {
+  if (!isRoleName(name)) {
     throw invalid(
       `Role name ${label} must be a lowercase letter followed by at most 23 lowercase letters, digits or underscores.`,
     )

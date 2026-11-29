@@ -20,6 +20,8 @@ export const MAX_DESCRIPTION = 300
 export const MAX_MATCH = 100
 /** The most code points of an agent's, a provider's, a model's or a variant's id a result keeps: a cut id could not be used in a later call. */
 export const MAX_ID = 200
+/** The most characters of a model as an argument, a setting or a binding writes it, `<provider>/<model>` with an optional `#<variant>`. */
+export const MAX_MODEL_TEXT = 2 * MAX_ID + 2
 /** The most characters the entries of one list take as JSON. */
 export const MAX_LIST_CHARS = 20_000
 
@@ -79,7 +81,7 @@ export const serviceReadInput = z.object({
   model: z
     .string()
     .min(1)
-    .max(2 * MAX_ID + 2)
+    .max(MAX_MODEL_TEXT)
     .optional()
     .describe(
       "Method `ready`: the model a start would name, written `<provider>/<model>` with an optional `#<variant>`; left out, the role's own is checked.",

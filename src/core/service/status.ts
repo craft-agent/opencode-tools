@@ -1,8 +1,6 @@
 import { cut } from "../describe"
 import type { ServiceConnection } from "./connect"
-import { MAX_ID, MAX_NAME, type CallOf, type ServiceReadOutput } from "./schemas"
-
-const MAX_MODEL_TEXT = 2 * MAX_ID
+import { MAX_MODEL_TEXT, MAX_NAME, type CallOf, type ServiceReadOutput } from "./schemas"
 
 /** Method `status`: the service's version, as the connection found it, and the configured roles. It asks the service for nothing more. */
 export async function readStatus(checked: CallOf<"status">, service: ServiceConnection): Promise<ServiceReadOutput> {
