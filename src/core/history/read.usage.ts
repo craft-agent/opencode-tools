@@ -1,13 +1,13 @@
 import { isToolError } from "../errors"
 import type { ServiceConnection } from "../service/connect"
-import { isLastPage, listed } from "../service/listing"
+import { isLastPage } from "../service/listing"
 import { usagePageOf, type HistorySession, type UsageMessage } from "../service/reply.history"
 import type { ToolContext } from "../tool"
 import { shownPeriod } from "./period"
 import { HISTORY_PAGE_SIZE, type CallOf, type HistoryReadOutput } from "./read.schemas"
 import { periodSessions } from "./read.sessions"
 import { modelMatches } from "./sessions"
-import { addMessage, addSession, newTally, usageOf, type SessionGroup, type Tally } from "./usage"
+import { addMessage, addSession, newTally, shownUsage, type SessionGroup, type Tally } from "./usage"
 
 /** How many sessions are read at once: a page of messages comes with their whole content, so a session's read is heavy. */
 export const USAGE_CONCURRENCY = 4
@@ -126,8 +126,6 @@ export async function readUsage(
   const { sessions, more } = await periodSessions(service, ctx, { period, filters })
   const candidates = sessions.map((session) => candidateOf(session, period.from))
   const { tally, unread } = await readCandidates(candidates, service, ctx, checked)
-  const { totals, groups } = usageOf(tally, costs)
-  const { kept, truncated } = listed(groups)
   const missing = {
     ...(unread.sessions > 0 && { sessions: unread.sessions }),
     ...(unread.messages > 0 && { messages: unread.messages }),
@@ -139,10 +137,7 @@ export async function readUsage(
     period: shownPeriod(period),
     source: "messages",
     group_by: [...groupBy],
-    totals,
-    groups: kept,
-    total: groups.length,
-    truncated,
+    ...shownUsage(tally, costs),
     ...((hasMissing || more) && { partial: true }),
     ...(hasMissing && { unread: missing }),
     ...(more && { more }),

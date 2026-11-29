@@ -6,7 +6,7 @@ import {
   HOUR,
   T0,
   held,
-  historySetup,
+  messagesSetup,
   intercept,
   messageRequests,
   readHistory,
@@ -30,7 +30,7 @@ const isMessageRequest = (url: URL) => /\/message$/.test(url.pathname)
 
 describe("usage: the call's time", () => {
   test("starts no session once less than the reserve is left, counts those it did not start, and succeeds with whole sessions", async () => {
-    const { service, runtime, ctx } = historySetup({ waitSeconds: 10 })
+    const { service, runtime, ctx } = messagesSetup({ waitSeconds: 10 })
     sessions(service, 10)
     intercept(runtime, (url, send) => {
       if (isMessageRequest(url)) service.clock.now += 2 * SECOND
@@ -46,7 +46,7 @@ describe("usage: the call's time", () => {
   })
 
   test("starts no session at all when the call has less than the reserve to begin with, and still gives a result", async () => {
-    const { service, ctx } = historySetup({ waitSeconds: 2 })
+    const { service, ctx } = messagesSetup({ waitSeconds: 2 })
     sessions(service, 3)
     const result = await usageRead(ctx, PERIOD)
     expect(messageRequests(service)).toHaveLength(0)
@@ -59,7 +59,7 @@ describe("usage: the call's time", () => {
   })
 
   test("counts nothing of a session whose read the call's time ended in the middle of, and says it was not read", async () => {
-    const { service, runtime, ctx } = historySetup({ waitSeconds: 10 })
+    const { service, runtime, ctx } = messagesSetup({ waitSeconds: 10 })
     held(service, "ses_long", { created: T0 })
     for (let index = 0; index < 250; index += 1) usedAt(service, "ses_long", T0 + index * MINUTE, { input: 1 })
     intercept(runtime, (url, send) => {
@@ -74,7 +74,7 @@ describe("usage: the call's time", () => {
   test("gives every request of a usage read the longer limit, and every request of a list the usual one", async () => {
     const timeout = spyOn(AbortSignal, "timeout")
     try {
-      const { service, ctx } = historySetup()
+      const { service, ctx } = messagesSetup()
       sessions(service, 2)
       await usageRead(ctx, PERIOD)
       expect(new Set(timeout.mock.calls.map(([ms]) => ms))).toEqual(new Set([USAGE_REQUEST_TIMEOUT_MS]))
@@ -89,7 +89,7 @@ describe("usage: the call's time", () => {
 
 describe("usage: a session that cannot be read", () => {
   test("is counted as unread, with nothing of its first page, when its second is refused; the other sessions are counted", async () => {
-    const { service, runtime, ctx } = historySetup()
+    const { service, runtime, ctx } = messagesSetup()
     held(service, "ses_bad", { created: T0 })
     for (let index = 0; index < 250; index += 1) usedAt(service, "ses_bad", T0 + index * MINUTE, { input: 100 })
     held(service, "ses_good", { created: T0 })
@@ -109,7 +109,7 @@ describe("usage: a session that cannot be read", () => {
   })
 
   test("is skipped without a word when it was deleted between the list and its read", async () => {
-    const { service, runtime, ctx } = historySetup()
+    const { service, runtime, ctx } = messagesSetup()
     sessions(service, 3)
     held(service, "ses_gone", { created: T0, updated: T0 + 10 * HOUR })
     intercept(runtime, async (url, send) => {
@@ -127,7 +127,7 @@ describe("usage: a session that cannot be read", () => {
 
   test("never hides the call's own abort: it ends the call as an abort, not as an unread session", async () => {
     const controller = new AbortController()
-    const { service, runtime, ctx } = historySetup()
+    const { service, runtime, ctx } = messagesSetup()
     sessions(service, 3)
     intercept(runtime, (url, send) => {
       if (isMessageRequest(url)) controller.abort()

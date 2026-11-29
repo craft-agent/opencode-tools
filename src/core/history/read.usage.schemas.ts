@@ -1,8 +1,8 @@
 import { z } from "zod"
 import { GROUP_FIELDS } from "./usage"
 
-/** How usage can be read, as a result says: `messages` counts the assistant messages of each session. */
-export const USAGE_SOURCES = ["messages"] as const
+/** How usage can be read, as a result says: `statistics` is the service's own, `messages` counts the assistant messages of each session. */
+export const USAGE_SOURCES = ["statistics", "messages"] as const
 
 /** Token counts as a result gives them: five parts that do not overlap. */
 export const tokensSchema = z.object({
@@ -39,11 +39,17 @@ export const usageOutputFields = {
   source: z
     .enum(USAGE_SOURCES)
     .optional()
-    .describe("Method `usage`: how the usage was read; `messages` counts each session's assistant messages."),
+    .describe(
+      "Method `usage`: how the usage was read; `statistics` is the service's own, `messages` counts each session's assistant messages.",
+    ),
   group_by: z.array(z.enum(GROUP_FIELDS)).optional().describe("Method `usage`: the fields the groups are grouped by."),
   totals: z
     .object({
-      sessions: z.number().describe("The sessions that had at least one counted message."),
+      sessions: z
+        .number()
+        .describe(
+          "The sessions that had at least one counted message; read from the statistics, it also counts a session that only took a prompt in the period.",
+        ),
       messages: z.number(),
       tokens: tokensSchema,
       cost: z.number().optional().describe(COST_DESCRIPTION),
@@ -70,6 +76,12 @@ export const usageOutputFields = {
         .number()
         .optional()
         .describe("Messages in the period that are still being written, so their usage is not known yet."),
+      days: z
+        .number()
+        .optional()
+        .describe(
+          "Days left out of a usage grouped by day and read from the statistics: not started before the call's time ended, or whose request failed.",
+        ),
     })
     .optional()
     .describe("Method `usage`: what was not read, only the counts that are not 0."),

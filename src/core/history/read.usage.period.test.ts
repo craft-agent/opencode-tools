@@ -7,7 +7,7 @@ import {
   T0,
   forkedFrom,
   held,
-  historySetup,
+  messagesSetup,
   tokens,
   usageRead,
   usedAt,
@@ -18,7 +18,7 @@ const PERIOD = { from: "2026-03-01", to: "2026-03-02" }
 
 describe("usage: the period", () => {
   test("counts a message created exactly at from, and not one created exactly at to or just before from", async () => {
-    const { service, ctx } = historySetup()
+    const { service, ctx } = messagesSetup()
     held(service, "ses_a", { created: T0 - DAY })
     usedAt(service, "ses_a", T0 - 1, { input: 1 })
     usedAt(service, "ses_a", T0, { input: 2 })
@@ -28,7 +28,7 @@ describe("usage: the period", () => {
   })
 
   test("counts nothing of a session that overlaps the period but whose messages are all outside it", async () => {
-    const { service, ctx } = historySetup()
+    const { service, ctx } = messagesSetup()
     const session = held(service, "ses_renamed", { created: T0 - 2 * DAY })
     usedAt(service, "ses_renamed", T0 - DAY, { input: 5 })
     usedAt(service, "ses_renamed", T0 + DAY, { input: 7 })
@@ -39,7 +39,7 @@ describe("usage: the period", () => {
   })
 
   test("reads a period of days in the time zone, and cuts a day there", async () => {
-    const { service, ctx } = historySetup()
+    const { service, ctx } = messagesSetup()
     held(service, "ses_a", { created: T0 })
     usedAt(service, "ses_a", T0 + 14 * HOUR, { input: 1 })
     usedAt(service, "ses_a", T0 + 16 * HOUR, { input: 2 })
@@ -54,7 +54,7 @@ describe("usage: the period", () => {
   })
 
   test("names a day by the time zone: 16:00 UTC is the next day in Tokyo and the same day in UTC", async () => {
-    const { service, ctx } = historySetup()
+    const { service, ctx } = messagesSetup()
     held(service, "ses_a", { created: T0 })
     usedAt(service, "ses_a", T0 + 16 * HOUR, { input: 1 })
     const period = { from: "2026-03-01T00:00:00Z", to: "2026-03-03T00:00:00Z", group_by: ["day"] }
@@ -63,7 +63,7 @@ describe("usage: the period", () => {
   })
 
   test("ends a period that has only a from at the call's time, and says so", async () => {
-    const { service, ctx } = historySetup()
+    const { service, ctx } = messagesSetup()
     held(service, "ses_a", { created: T0 })
     usedAt(service, "ses_a", T0 + HOUR, { input: 1 })
     usedAt(service, "ses_a", T0 + 5 * HOUR, { input: 2 })
@@ -77,7 +77,7 @@ describe("usage: the period", () => {
 
 describe("usage: a fork", () => {
   test("does not count the messages it copied again, counts its own, and counts the source's once", async () => {
-    const { service, ctx } = historySetup()
+    const { service, ctx } = messagesSetup()
     held(service, "ses_source", { created: T0 })
     usedAt(service, "ses_source", T0 + HOUR, { input: 10 })
     usedAt(service, "ses_source", T0 + 2 * HOUR, { input: 20 })
@@ -90,7 +90,7 @@ describe("usage: a fork", () => {
   })
 
   test("counts nothing of a fork with no message of its own, and its copy of a message that ended without usage is not counted again", async () => {
-    const { service, ctx } = historySetup()
+    const { service, ctx } = messagesSetup()
     held(service, "ses_source", { created: T0 })
     usedAt(service, "ses_source", T0 + HOUR, { input: 10 })
     fakeReply(service, "ses_source", "no usage")
@@ -104,7 +104,7 @@ describe("usage: a fork", () => {
 
 describe("usage: a message that ended without usage", () => {
   test("counts with no tokens under its model, and its session counts, as a step its provider refused does", async () => {
-    const { service, ctx } = historySetup()
+    const { service, ctx } = messagesSetup()
     held(service, "ses_a", { created: T0 })
     held(service, "ses_refused", { created: T0, updated: T0 + 2 * HOUR })
     usedAt(service, "ses_a", T0 + HOUR, { input: 3 })
@@ -119,7 +119,7 @@ describe("usage: a message that ended without usage", () => {
   })
 
   test("adds no cost, and counts under its own agent", async () => {
-    const { service, ctx } = historySetup()
+    const { service, ctx } = messagesSetup()
     held(service, "ses_a", { created: T0, agent: "build" })
     usedAt(service, "ses_a", T0 + HOUR, { input: 3, cost: 0.5, agent: "plan" })
     service.clock.now = T0 + 2 * HOUR
@@ -132,7 +132,7 @@ describe("usage: a message that ended without usage", () => {
   })
 
   test("a session with only such a message counts in totals.sessions", async () => {
-    const { service, ctx } = historySetup()
+    const { service, ctx } = messagesSetup()
     held(service, "ses_a", { created: T0, updated: T0 + HOUR })
     service.clock.now = T0 + HOUR
     fakeReply(service, "ses_a", "refused")
@@ -142,7 +142,7 @@ describe("usage: a message that ended without usage", () => {
 
 describe("usage: a message still being written", () => {
   test("is not added to anything, and is counted as unread, so the result is partial", async () => {
-    const { service, ctx } = historySetup()
+    const { service, ctx } = messagesSetup()
     held(service, "ses_a", { created: T0 })
     held(service, "ses_only_writing", { created: T0, updated: T0 + 2 * HOUR })
     usedAt(service, "ses_a", T0 + HOUR, { input: 3 })
@@ -154,7 +154,7 @@ describe("usage: a message still being written", () => {
   })
 
   test("is not counted when it is outside the period", async () => {
-    const { service, ctx } = historySetup()
+    const { service, ctx } = messagesSetup()
     held(service, "ses_a", { created: T0 - DAY })
     writingAt(service, "ses_a", T0 - HOUR)
     usedAt(service, "ses_a", T0 + HOUR, { input: 1 })

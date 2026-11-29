@@ -9,7 +9,7 @@ import {
   T0,
   forkedFrom,
   held,
-  historySetup,
+  messagesSetup,
   intercept,
   messageRequests,
   usageRead,
@@ -22,7 +22,7 @@ const PERIOD = { from: "2026-03-01", to: "2026-03-02" }
 
 describe("usage: pages of a session's messages", () => {
   test("reads a session of 450 messages in three pages, the cursor carrying the order, and counts them all", async () => {
-    const { service, ctx } = historySetup()
+    const { service, ctx } = messagesSetup()
     held(service, "ses_a", { created: T0 })
     for (let index = 0; index < 450; index += 1) usedAt(service, "ses_a", T0 + index * MINUTE, { input: 1 })
     const result = await usageRead(ctx, PERIOD)
@@ -37,7 +37,7 @@ describe("usage: pages of a session's messages", () => {
   })
 
   test("stops paging at the page that reaches back before from, and counts the messages in the period", async () => {
-    const { service, ctx } = historySetup()
+    const { service, ctx } = messagesSetup()
     held(service, "ses_a", { created: T0 - DAY })
     for (let index = 350; index > 0; index -= 1) usedAt(service, "ses_a", T0 - index * MINUTE, { input: 1 })
     for (let index = 0; index < 100; index += 1) usedAt(service, "ses_a", T0 + index * MINUTE, { input: 1 })
@@ -47,7 +47,7 @@ describe("usage: pages of a session's messages", () => {
   })
 
   test("goes on past a page that is all in the period, and past messages that are after the period's end", async () => {
-    const { service, ctx } = historySetup()
+    const { service, ctx } = messagesSetup()
     held(service, "ses_a", { created: T0 })
     for (let index = 0; index < 250; index += 1) usedAt(service, "ses_a", T0 + HOUR + index * MINUTE, { input: 1 })
     for (let index = 0; index < 250; index += 1) usedAt(service, "ses_a", T0 + DAY + index * MINUTE, { input: 1 })
@@ -57,7 +57,7 @@ describe("usage: pages of a session's messages", () => {
   })
 
   test("stops a fork's read at the messages it copied, which are its source's", async () => {
-    const { service, ctx } = historySetup()
+    const { service, ctx } = messagesSetup()
     held(service, "ses_source", { created: T0 })
     for (let index = 0; index < 300; index += 1) usedAt(service, "ses_source", T0 + index * MINUTE, { input: 1 })
     service.clock.now = T0 + 6 * HOUR
@@ -71,7 +71,7 @@ describe("usage: pages of a session's messages", () => {
 
 describe("usage: a few sessions at a time", () => {
   test("reads at most four sessions at once, newest update first, and counts every one", async () => {
-    const { service, runtime, ctx } = historySetup()
+    const { service, runtime, ctx } = messagesSetup()
     const sessions = 10
     for (let index = 0; index < sessions; index += 1) {
       held(service, `ses_${index}`, { created: T0 })
@@ -112,7 +112,7 @@ describe("usage: pages of the session list", () => {
   }
 
   test("stops at the page limit before the period's start, says more, and is partial", async () => {
-    const { service, ctx } = historySetup()
+    const { service, ctx } = messagesSetup()
     crowd(service, MAX_HISTORY_PAGES * HISTORY_PAGE_SIZE + 10)
     const result = await usageRead(ctx, { from: "2026-03-01", to: "2026-03-04", directory: DIRECTORY })
     expect(result).toMatchObject({ more: true, partial: true, totals: { sessions: 1, messages: 1 } })
@@ -120,7 +120,7 @@ describe("usage: pages of the session list", () => {
   })
 
   test("says nothing of more when the list reaches the period's start within the page limit", async () => {
-    const { service, ctx } = historySetup()
+    const { service, ctx } = messagesSetup()
     crowd(service, 3 * HISTORY_PAGE_SIZE)
     const result = await usageRead(ctx, { from: "2026-03-01", to: "2026-03-04", directory: DIRECTORY })
     expect(result).not.toHaveProperty("more")

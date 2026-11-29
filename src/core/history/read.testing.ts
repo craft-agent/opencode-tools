@@ -40,6 +40,8 @@ export const OTHER_DIRECTORY = "/work/other"
 export const ACME = { providerID: "acme", id: "model-1" }
 /** Another model, for the tests that tell two apart. */
 export const GLOBEX = { providerID: "globex", id: "model-9" }
+/** The path of the service's statistics route. */
+export const STATS_PATH = "/api/experimental/session/stats"
 /** The token counts of a result that used none. */
 export const NO_TOKENS: TokenCounts = { input: 0, output: 0, reasoning: 0, cache_read: 0, cache_write: 0 }
 
@@ -67,6 +69,11 @@ export function historySetup(
 ): RunSetup {
   const { running, ...rest } = options
   return runSetup({ caller: CALLER, ...rest, ...(running !== undefined && { runtime: { running } }) })
+}
+
+/** As `historySetup`, for a service without the statistics route, so that `usage` is read from the messages. */
+export function messagesSetup(options: Parameters<typeof historySetup>[0] = {}): RunSetup {
+  return historySetup({ ...options, state: { ...options.state, statsRefused: true } })
 }
 
 /** Puts a session the service holds, as a run of `caller` or a person made it. */
@@ -120,6 +127,11 @@ export async function forkedFrom(service: FakeService, sessionID: string): Promi
 export function messageRequests(service: FakeService, sessionID = "[^/]+"): FakeService["requests"] {
   const path = new RegExp(`^/api/session/${sessionID}/message$`)
   return service.requests.filter((request) => request.method === "GET" && path.test(request.path))
+}
+
+/** The requests the service received for the statistics, oldest first. */
+export function statsRequests(service: FakeService): FakeService["requests"] {
+  return service.requests.filter((request) => request.method === "GET" && request.path === STATS_PATH)
 }
 
 /** Makes every request of the runtime pass through `handler`, which gets the URL and `send`, the request itself: it may act before or after it, or answer in its place. */

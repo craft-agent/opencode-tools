@@ -1,10 +1,15 @@
 import { describe, expect, test } from "bun:test"
 import type { TokenCounts } from "../service/reply.history"
+import { MAX_LISTED } from "../service/schemas"
 import {
   GROUP_FIELDS,
+  addGroup,
   addMessage,
   addSession,
+  addTotals,
+  modelValue,
   newTally,
+  shownUsage,
   usageOf,
   type CountedMessage,
   type GroupField,
@@ -246,5 +251,56 @@ describe("usage: sessions and costs", () => {
     const tally = tallyOf(["model"], [[counted], [counted]])
     expect(counted.tokens?.input).toBe(3)
     expect(usageOf(tally, false).totals.tokens.input).toBe(6)
+  })
+})
+
+describe("usage: sums given as they are", () => {
+  const sums = (input: number, messages = 1) => ({ messages, tokens: { ...NO_TOKENS, input }, cost: input / 10 })
+
+  test("adds a group's sums to the group its fields name, and to nothing else", () => {
+    const tally = newTally(["day", "model"], "UTC")
+    addGroup(tally, { day: "2026-03-01", model: "acme/model-1" }, sums(1))
+    addGroup(tally, { day: "2026-03-01", model: "acme/model-1" }, sums(2, 2))
+    addGroup(tally, { day: "2026-03-02", model: "acme/model-1" }, sums(4))
+    const { totals, groups } = usageOf(tally, true)
+    expect(groups).toEqual([
+      { day: "2026-03-01", model: "acme/model-1", messages: 3, tokens: { ...NO_TOKENS, input: 3 }, cost: 0.3 },
+      { day: "2026-03-02", model: "acme/model-1", messages: 1, tokens: { ...NO_TOKENS, input: 4 }, cost: 0.4 },
+    ])
+    expect(totals).toEqual({ sessions: 0, messages: 0, tokens: NO_TOKENS, cost: 0 })
+  })
+
+  test("adds the totals and the sessions as they are given, apart from the groups", () => {
+    const tally = newTally(["model"], "UTC")
+    addTotals(tally, sums(7, 3), 2)
+    addTotals(tally, sums(1), 1)
+    expect(usageOf(tally, false)).toEqual({
+      totals: { sessions: 3, messages: 4, tokens: { ...NO_TOKENS, input: 8 } },
+      groups: [],
+    })
+  })
+
+  test("does not keep the tokens it was given, which a later sum would change", () => {
+    const given = sums(5)
+    const tally = newTally(["model"], "UTC")
+    addGroup(tally, { model: "acme/model-1" }, given)
+    addGroup(tally, { model: "acme/model-1" }, given)
+    expect(given.tokens.input).toBe(5)
+  })
+
+  test("names a model as a message's group does: provider and id, no variant, on one line and within the limit", () => {
+    expect(modelValue({ providerID: "acme", id: "model-1", variant: "high" })).toBe("acme/model-1")
+    expect(modelValue({ providerID: "acme", id: `model\n${"x".repeat(300)}` }).length).toBeLessThanOrEqual(200)
+    expect(modelValue({ providerID: "acme", id: "model\n1" })).not.toContain("\n")
+  })
+
+  test("shows the totals, the groups kept to a list's size and how many there were", () => {
+    const tally = newTally(["directory"], "UTC")
+    for (let index = 0; index < MAX_LISTED + 5; index += 1) addGroup(tally, { directory: `/d/${index}` }, sums(1))
+    addTotals(tally, sums(MAX_LISTED + 5, MAX_LISTED + 5), 1)
+    const shown = shownUsage(tally, false)
+    expect(shown.groups).toHaveLength(MAX_LISTED)
+    expect(shown).toMatchObject({ total: MAX_LISTED + 5, truncated: true, totals: { sessions: 1 } })
+    expect(shownUsage(newTally(["model"], "UTC"), false)).toMatchObject({ groups: [], total: 0, truncated: false })
   })
 })

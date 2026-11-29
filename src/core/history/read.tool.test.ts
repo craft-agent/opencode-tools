@@ -101,13 +101,15 @@ describe("the spec", () => {
       "`agent` and `model` choose messages",
       "`group_by` is 1 to 5 of `model`, `agent`, `directory`, `kind` and `day`",
       "a `model` in a group is `<provider>/<model>` without its variant",
-      "reads every session's messages, a few sessions at a time, so a long period can take long",
+      "is read from the service's own statistics (`source` `statistics`), in seconds, with one request per day when grouped by `day`",
+      "reads every session's messages, a few sessions at a time (`source` `messages`), which can take long for a long period",
+      "the statistics add what compaction used, and count in `totals.sessions` a session that only took a prompt",
       "`partial` with `unread`",
       "not read before the call's time ended or whose read failed",
       "`messages` still being written",
+      "`days` the days not read from the statistics",
       "A message that ended without usage, as a step its provider refused, counts with no tokens",
       "A narrower period or a longer `wait_seconds` setting reads the rest",
-      "`source`",
       "No message's content is returned",
     ]) {
       expect(description).toContain(text)

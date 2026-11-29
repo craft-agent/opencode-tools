@@ -1,6 +1,7 @@
 import { modelText } from "../role"
 import { MAX_RUN_NAME } from "../run/read.schemas"
 import { lineOf } from "../run/read.text"
+import { listed } from "../service/listing"
 import type { TokenCounts, UsageMessage } from "../service/reply.history"
 import { MAX_ID } from "../service/schemas"
 import { dayOf, type Period } from "./period"
@@ -46,7 +47,7 @@ export type SessionGroup = Pick<GroupValues, "directory" | "kind">
 export type CountedMessage = UsageMessage
 
 /** What a group adds up: its messages, their tokens and the cost the service wrote for them. */
-type Sums = { messages: number; tokens: TokenCounts; cost: number }
+export type Sums = { messages: number; tokens: TokenCounts; cost: number }
 
 /** What a result says of a group or of the whole: `cost` only when it was asked for. */
 type Shown = { messages: number; tokens: TokenCounts; cost?: number }
@@ -69,10 +70,15 @@ export type Tally = {
   sessions: number
 }
 
+/** What a result calls a model in a group: `<provider>/<model>` without the variant, on one line and within the id limit. */
+export function modelValue(model: UsageMessage["model"]): string {
+  return lineOf(modelText({ providerID: model.providerID, id: model.id }), MAX_ID)
+}
+
 const VALUE_OF: Readonly<
   Record<GroupField, (message: UsageMessage, session: SessionGroup, timezone: string) => string>
 > = {
-  model: (message) => lineOf(modelText({ providerID: message.model.providerID, id: message.model.id }), MAX_ID),
+  model: (message) => modelValue(message.model),
   agent: (message) => lineOf(message.agent, MAX_RUN_NAME),
   directory: (_message, session) => session.directory,
   kind: (_message, session) => session.kind,
@@ -121,6 +127,17 @@ export function addSession(into: Tally, session: Tally): void {
   if (session.totals.messages > 0) into.sessions += 1
 }
 
+/** Adds the sums of a group as the service gave them, to the group the fields in `values` name, and to nothing else: the totals are the caller's to give (`addTotals`). `values` holds only the fields the tally groups by. */
+export function addGroup(tally: Tally, values: Partial<GroupValues>, sums: Sums): void {
+  addSums(groupOf(tally, values).sums, sums)
+}
+
+/** Adds the sums of the whole, as the service gave them, and the sessions that had a message in it. */
+export function addTotals(tally: Tally, sums: Sums, sessions: number): void {
+  addSums(tally.totals, sums)
+  tally.sessions += sessions
+}
+
 function tokenSum(tokens: TokenCounts): number {
   return TOKEN_PARTS.reduce((sum, part) => sum + tokens[part], 0)
 }
@@ -154,4 +171,14 @@ export function usageOf(tally: Tally, costs: boolean): { totals: UsageTotals; gr
     .sort(orderOf(tally.groupBy))
     .map(({ values, sums }) => ({ ...values, ...shownOf(sums, costs) }))
   return { totals: { sessions: tally.sessions, ...shownOf(tally.totals, costs) }, groups }
+}
+
+/** What every usage result says of a tally, whichever way it was read: its totals, its groups cut to a list's size, and how many groups there were. */
+export function shownUsage(
+  tally: Tally,
+  costs: boolean,
+): { totals: UsageTotals; groups: UsageGroup[]; total: number; truncated: boolean } {
+  const { totals, groups } = usageOf(tally, costs)
+  const { kept, truncated } = listed(groups)
+  return { totals, groups: kept, total: groups.length, truncated }
 }
