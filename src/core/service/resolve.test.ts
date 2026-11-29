@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test"
 import type { Role } from "../role"
 import type { AgentEntry, ModelEntry } from "./reply"
-import { resolveRole } from "./resolve"
+import { modelRefOf, resolveRole, type ResolveInput } from "./resolve"
 
 const agent = (fields: Partial<AgentEntry> = {}): AgentEntry => ({
   id: "plan",
@@ -15,68 +15,214 @@ const model = (fields: Partial<ModelEntry> = {}): ModelEntry => ({
   providerID: "acme",
   name: "m1",
   status: "active",
+  capabilities: { tools: true },
   variants: [{ id: "low" }],
   ...fields,
 })
 const role: Role = { agent: "plan", policy: "read-only" }
 const fallback = { providerID: "acme", id: "default" }
 
+/** `resolveRole` of a role called `plan` with an agent `plan`, the model `acme/m1`, the default `fallback` and no allowed provider, unless the input says otherwise. */
+const resolve = (input: Partial<ResolveInput> = {}) =>
+  resolveRole({
+    name: "plan",
+    role,
+    agents: [agent()],
+    models: [model()],
+    fallback,
+    allowedProviders: [],
+    ...input,
+  })
+const codes = (resolved: { findings: { code: string }[] }) => resolved.findings.map((finding) => finding.code)
+
 describe("resolveRole: the agent", () => {
   test("a missing agent is a finding, and the model still resolves", () => {
-    const resolved = resolveRole("plan", role, [], [], fallback)
+    const resolved = resolve({ agents: [], models: [] })
     expect(resolved.agent).toBeUndefined()
-    expect(resolved.findings.map((finding) => finding.code)).toEqual(["agent_missing"])
+    expect(codes(resolved)).toEqual(["agent_missing"])
     expect(resolved.model).toEqual(fallback)
   })
 
   test("a subagent is not primary, and `all` is", () => {
-    expect(resolveRole("plan", role, [agent({ mode: "subagent" })], [], fallback).findings.map((f) => f.code)).toEqual([
-      "agent_not_primary",
-    ])
-    expect(resolveRole("plan", role, [agent({ mode: "all" })], [], fallback).findings).toEqual([])
+    expect(codes(resolve({ agents: [agent({ mode: "subagent" })], models: [] }))).toEqual(["agent_not_primary"])
+    expect(resolve({ agents: [agent({ mode: "all" })], models: [] }).findings).toEqual([])
   })
 
   test("a hidden agent is a finding, after the mode's", () => {
-    const resolved = resolveRole("plan", role, [agent({ mode: "subagent", hidden: true })], [], fallback)
-    expect(resolved.findings.map((finding) => finding.code)).toEqual(["agent_not_primary", "agent_hidden"])
+    const resolved = resolve({ agents: [agent({ mode: "subagent", hidden: true })], models: [] })
+    expect(codes(resolved)).toEqual(["agent_not_primary", "agent_hidden"])
   })
 })
 
 describe("resolveRole: the model", () => {
   test("the role's model wins, with its variant", () => {
-    const resolved = resolveRole("plan", { ...role, model: "acme/m1#low" }, [agent()], [model()], fallback)
+    const resolved = resolve({ role: { ...role, model: "acme/m1#low" } })
     expect(resolved.findings).toEqual([])
     expect(resolved.model).toEqual({ providerID: "acme", id: "m1", variant: "low" })
+    expect(resolved.source).toBe("role")
     expect(resolved.agent?.id).toBe("plan")
   })
 
   test("a model the service does not list is a finding with no model", () => {
-    const resolved = resolveRole("plan", { ...role, model: "acme/other" }, [agent()], [model()], fallback)
-    expect(resolved.findings.map((finding) => finding.code)).toEqual(["model_unavailable"])
+    const resolved = resolve({ role: { ...role, model: "acme/other" } })
+    expect(codes(resolved)).toEqual(["model_unavailable"])
+    expect(resolved.findings[0]!.message).toBe(
+      "Role plan's model acme/other is not a model the service can use here; method models lists a provider's.",
+    )
     expect(resolved.model).toBeUndefined()
+    expect(resolved.source).toBeUndefined()
   })
 
-  test("an unknown variant is a finding, and the model stays", () => {
-    const resolved = resolveRole("plan", { ...role, model: "acme/m1#high" }, [agent()], [model()], fallback)
-    expect(resolved.findings.map((finding) => finding.code)).toEqual(["variant_unavailable"])
+  test("an unknown variant is a finding, and the model stays with its source", () => {
+    const resolved = resolve({ role: { ...role, model: "acme/m1#high" } })
+    expect(codes(resolved)).toEqual(["variant_unavailable"])
     expect(resolved.model).toMatchObject({ id: "m1", variant: "high" })
+    expect(resolved.source).toBe("role")
   })
 
   test("the agent's own model is used when the role names none and the service lists it", () => {
     const own = { providerID: "acme", id: "m1" }
-    const resolved = resolveRole("plan", role, [agent({ model: own })], [model()], fallback)
+    const resolved = resolve({ agents: [agent({ model: own })] })
     expect(resolved.model).toEqual(own)
+    expect(resolved.source).toBe("agent")
     expect(resolved.findings).toEqual([])
   })
 
   test("an agent's model the service does not list gives way to the default", () => {
-    const resolved = resolveRole("plan", role, [agent({ model: { providerID: "x", id: "y" } })], [model()], fallback)
+    const resolved = resolve({ agents: [agent({ model: { providerID: "x", id: "y" } })] })
     expect(resolved.model).toEqual(fallback)
+    expect(resolved.source).toBe("default")
   })
 
   test("with no model anywhere, a run cannot start", () => {
-    const resolved = resolveRole("plan", role, [agent()], [], undefined)
-    expect(resolved.findings.map((finding) => finding.code)).toEqual(["no_model"])
+    const resolved = resolve({ models: [], fallback: undefined })
+    expect(codes(resolved)).toEqual(["no_model"])
     expect(resolved.model).toBeUndefined()
+    expect(resolved.source).toBeUndefined()
+  })
+})
+
+describe("resolveRole: a model a caller names", () => {
+  const named = { providerID: "acme", id: "m1", variant: "low" }
+
+  test("comes first, when its provider is allowed", () => {
+    const resolved = resolve({ named, allowedProviders: ["acme"], role: { ...role, model: "acme/other" } })
+    expect(resolved.findings).toEqual([])
+    expect(resolved.model).toEqual(named)
+    expect(resolved.source).toBe("named")
+  })
+
+  test("is refused for a provider that is not allowed, naming the allowed ones, with no further finding and no model", () => {
+    const resolved = resolve({ named: { providerID: "acme", id: "gone" }, allowedProviders: ["globex", "acme\nx"] })
+    expect(resolved.findings).toEqual([
+      {
+        code: "provider_not_allowed",
+        message:
+          "Model acme/gone is from a provider a caller cannot name a model of here: the allowed_providers setting holds globex, acme x. Method models without a provider lists what can be named.",
+      },
+    ])
+    expect(resolved.model).toBeUndefined()
+    expect(resolved.source).toBeUndefined()
+  })
+
+  test("says none when no provider is allowed", () => {
+    expect(resolve({ named }).findings[0]!.message).toContain("setting holds none.")
+  })
+
+  test("is allowed without its provider being allowed when it is the role's model, whatever the variant", () => {
+    const resolved = resolve({ named: { ...named, variant: undefined }, role: { ...role, model: "acme/m1#low" } })
+    expect(resolved.findings).toEqual([])
+    expect(resolved.source).toBe("named")
+  })
+
+  test("is allowed without its provider being allowed when it is the role's alternate, with another variant", () => {
+    const resolved = resolve({ named: { ...named, variant: "low" }, role: { ...role, alternate: "acme/m1#high" } })
+    expect(resolved.findings).toEqual([])
+    expect(resolved.model).toEqual({ ...named, variant: "low" })
+  })
+
+  test("is not allowed by the role's model when only the provider is the same", () => {
+    const resolved = resolve({ named, role: { ...role, model: "acme/other" } })
+    expect(codes(resolved)).toEqual(["provider_not_allowed"])
+  })
+
+  test("a model the service does not list is a finding with no model", () => {
+    const resolved = resolve({ named: { providerID: "acme", id: "gone" }, allowedProviders: ["acme"] })
+    expect(resolved.findings).toEqual([
+      {
+        code: "model_unavailable",
+        message: "Model acme/gone is not a model the service can use here; method models lists a provider's.",
+      },
+    ])
+    expect(resolved.model).toBeUndefined()
+  })
+
+  test("an unknown variant is a finding, and the model stays", () => {
+    const resolved = resolve({ named: { ...named, variant: "max" }, allowedProviders: ["acme"] })
+    expect(codes(resolved)).toEqual(["variant_unavailable"])
+    expect(resolved.model).toMatchObject({ id: "m1", variant: "max" })
+    expect(resolved.source).toBe("named")
+  })
+})
+
+describe("resolveRole: a model that cannot call tools", () => {
+  const tiny = model({ id: "tiny", capabilities: { tools: false } })
+  const message = (whose: string) => `${whose} model acme/tiny cannot call tools, which a run needs.`
+
+  test("is refused when named", () => {
+    const resolved = resolve({ models: [tiny], named: { providerID: "acme", id: "tiny" }, allowedProviders: ["acme"] })
+    expect(resolved.findings).toEqual([{ code: "model_no_tools", message: message("The named") }])
+    expect(resolved.model).toBeUndefined()
+    expect(resolved.source).toBeUndefined()
+  })
+
+  test("is refused as the role's", () => {
+    const resolved = resolve({ models: [tiny], role: { ...role, model: "acme/tiny" } })
+    expect(resolved.findings).toEqual([{ code: "model_no_tools", message: message("Role plan's") }])
+    expect(resolved.model).toBeUndefined()
+  })
+
+  test("is refused as the agent's own", () => {
+    const resolved = resolve({ models: [tiny], agents: [agent({ model: { providerID: "acme", id: "tiny" } })] })
+    expect(resolved.findings).toEqual([{ code: "model_no_tools", message: message("Role plan's agent's own") }])
+  })
+
+  test("is refused as the service's default, when the list holds it", () => {
+    const resolved = resolve({ models: [tiny], fallback: { providerID: "acme", id: "tiny" } })
+    expect(resolved.findings).toEqual([{ code: "model_no_tools", message: message("The service's default") }])
+  })
+
+  test("a default the list does not hold is not checked", () => {
+    const resolved = resolve({ models: [tiny] })
+    expect(resolved.findings).toEqual([])
+    expect(resolved.model).toEqual(fallback)
+    expect(resolved.source).toBe("default")
+  })
+
+  test("is found before the variant", () => {
+    const withVariant = model({ id: "tiny", capabilities: { tools: false }, variants: [] })
+    const resolved = resolve({ models: [withVariant], role: { ...role, model: "acme/tiny#high" } })
+    expect(codes(resolved)).toEqual(["model_no_tools"])
+  })
+})
+
+describe("resolveRole: the order of findings", () => {
+  test("the agent's come first, then the model's", () => {
+    const resolved = resolve({
+      agents: [agent({ mode: "subagent", hidden: true })],
+      named: { providerID: "globex", id: "m1" },
+    })
+    expect(codes(resolved)).toEqual(["agent_not_primary", "agent_hidden", "provider_not_allowed"])
+  })
+})
+
+describe("modelRefOf", () => {
+  test("reads a model as OpenCode writes one", () => {
+    expect(modelRefOf("acme/m1")).toEqual({ providerID: "acme", id: "m1" })
+    expect(modelRefOf(" acme/group/m1#high ")).toEqual({ providerID: "acme", id: "group/m1", variant: "high" })
+  })
+
+  test.each(["m1", "acme/", "/m1", "acme/m1#", "acme /m1", ""])("refuses %j", (text) => {
+    expect(modelRefOf(text)).toBeUndefined()
   })
 })

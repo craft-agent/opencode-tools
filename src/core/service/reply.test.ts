@@ -16,7 +16,14 @@ function unreadable(read: () => unknown): void {
 }
 
 const agent = { id: "plan", name: "plan", mode: "primary", hidden: false }
-const model = { id: "model-1", providerID: "acme", name: "Acme model-1", status: "active", variants: [{ id: "low" }] }
+const model = {
+  id: "model-1",
+  providerID: "acme",
+  name: "Acme model-1",
+  status: "active",
+  capabilities: { tools: true },
+  variants: [{ id: "low" }],
+}
 
 describe("every list reply", () => {
   const readers: [string, (reply: unknown) => unknown, unknown][] = [
@@ -71,6 +78,14 @@ describe("agentsOf", () => {
 })
 
 describe("modelsOf", () => {
+  test("takes the model's own id when it has one, and refuses capabilities with no tools flag", () => {
+    expect(modelsOf({ data: [{ ...model, modelID: "model-0" }] })[0]!.modelID).toBe("model-0")
+    expect(modelsOf({ data: [model] })[0]!.capabilities.tools).toBe(true)
+    unreadable(() => modelsOf({ data: [{ ...model, capabilities: undefined }] }))
+    unreadable(() => modelsOf({ data: [{ ...model, capabilities: {} }] }))
+    unreadable(() => modelsOf({ data: [{ ...model, capabilities: { tools: "yes" } }] }))
+  })
+
   test("refuses variants that are not a list of ids", () => {
     unreadable(() => modelsOf({ data: [{ ...model, variants: undefined }] }))
     unreadable(() => modelsOf({ data: [{ ...model, variants: ["low"] }] }))

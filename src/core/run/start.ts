@@ -4,6 +4,7 @@ import { modelText, type Policy, type Role } from "../role"
 import { runtimeOf } from "../runtime"
 import { withService, type ServiceConnection } from "../service/connect"
 import { loadLocation } from "../service/location"
+import { allowedProvidersOf } from "../service/options"
 import type { SessionEntry } from "../service/reply"
 import type { ToolContext } from "../tool"
 import { bindingOf } from "./binding"
@@ -81,7 +82,7 @@ async function proceed(service: ServiceConnection, target: StartTarget, call: St
   const { args, ctx, policy, name, role } = call
   const { worktree, directory, session: source } = target
   await loadLocation(service, directory, ctx)
-  const resolved = await resolveStartRole(service, directory, name, role)
+  const resolved = await resolveStartRole(service, directory, name, role, allowedProvidersOf(ctx.options))
   await refuseBusy(service, { policy, worktree, session: source })
 
   const ruleset = await rulesetFor(service, policy, ctx)

@@ -1,5 +1,6 @@
 import { z } from "zod"
 import type { Role, Roles } from "../role"
+import type { ModelRef } from "./resolve"
 
 /** The methods of `opencode_service_read`, in the order the schema lists them; a method is added here, in `arguments.ts`, in `CheckedCall` and in the dispatch of `read.ts`. */
 export const SERVICE_METHODS = ["status", "agents", "providers", "models", "ready"] as const
@@ -31,7 +32,9 @@ export const FINDING_CODES = [
   "agent_missing",
   "agent_not_primary",
   "agent_hidden",
+  "provider_not_allowed",
   "model_unavailable",
+  "model_no_tools",
   "variant_unavailable",
   "no_model",
 ] as const
@@ -71,6 +74,14 @@ export const serviceReadInput = z.object({
     .max(MAX_ROLE_NAME)
     .optional()
     .describe("Method `ready`, required there: a role's name as `status` lists it."),
+  model: z
+    .string()
+    .min(1)
+    .max(2 * MAX_ID + 2)
+    .optional()
+    .describe(
+      "Method `ready`: the model a start would name, written `<provider>/<model>` with an optional `#<variant>`; left out, the role's own is checked.",
+    ),
 })
 
 const roleSchema = z.object({
@@ -161,7 +172,13 @@ export type CheckedCall =
   | { method: "agents"; directory: string }
   | { method: "providers"; directory: string }
   | { method: "models"; directory: string; provider: string; match?: string }
-  | { method: "ready"; directory: string; role: { name: string; role: Role } }
+  | {
+      method: "ready"
+      directory: string
+      role: { name: string; role: Role }
+      named?: ModelRef
+      allowedProviders: readonly string[]
+    }
 
 /** The checked call of one method. */
 export type CallOf<Method extends ServiceMethod> = Extract<CheckedCall, { method: Method }>

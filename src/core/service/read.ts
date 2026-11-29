@@ -1,4 +1,5 @@
 import { DEFAULT_WAIT_SECONDS, WAIT_SECONDS_OPTION, startDeadline } from "../deadline"
+import { ToolError } from "../errors"
 import { rolesOf } from "../role"
 import { defineTool, type ToolContext } from "../tool"
 import { readAgents } from "./agents"
@@ -7,7 +8,9 @@ import { withService, type ServiceConnection } from "./connect"
 import { directoryOf } from "./directory"
 import { loadLocation } from "./location"
 import { readModels, readProviders } from "./models"
+import { allowedProvidersOf } from "./options"
 import { configuredRole, readReady } from "./ready"
+import { modelRefOf } from "./resolve"
 import {
   MAX_LISTED,
   serviceReadInput,
@@ -37,7 +40,15 @@ async function checkBeforeConnecting(args: ServiceReadInput, ctx: ToolContext): 
     }
     case "ready": {
       const directory = await directoryOf(args, ctx)
-      return { method: "ready", directory, role: configuredRole(args, ctx) }
+      const role = configuredRole(args, ctx)
+      const named = args.model === undefined ? undefined : modelRefOf(args.model)
+      if (args.model !== undefined && named === undefined) {
+        throw new ToolError(
+          "invalid_argument",
+          "Argument model must be written <provider>/<model> or <provider>/<model>#<variant>.",
+        )
+      }
+      return { method: "ready", directory, role, named, allowedProviders: allowedProvidersOf(ctx.options) }
     }
   }
 }
@@ -68,7 +79,7 @@ export const opencodeServiceRead = defineTool({
     "`providers` lists the providers the service can use there and how many models each has. " +
     "`models` lists the models of one `provider`, newest first, each with its variants; `match` keeps those whose id or name contains it. " +
     "A model is written `<provider>/<model>`, with `#<variant>` for a variant. " +
-    "`ready` checks a `role` against `directory`: that the directory is in a Git repository, that the role's agent is a primary agent there and that a model resolves; " +
+    "`ready` checks a `role` against `directory`: that the directory is in a Git repository, that the role's agent is a primary agent there and that a model resolves and can call tools; with `model`, it checks the model a start would name instead of the role's own; " +
     "`ready` is true and `findings` empty when nothing is wrong, else `findings` says what is. " +
     "`directory` is an absolute path and defaults to the call's working directory. " +
     `A list holds at most ${MAX_LISTED} entries and keeps to a size: \`total\` counts them all and \`truncated\` says when some were left out. ` +

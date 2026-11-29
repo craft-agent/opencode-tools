@@ -87,6 +87,9 @@ describe("an argument mistake starts no service and sends no request", () => {
     ["models", { provider: "acme", role: "plan" }, "role"],
     ["ready", { role: "plan", provider: "acme" }, "provider"],
     ["ready", { role: "plan", match: "m" }, "match"],
+    ["status", { model: "acme/model-1" }, "model"],
+    ["agents", { model: "acme/model-1" }, "model"],
+    ["models", { model: "acme/model-1" }, "model"],
   ]
   const MISTAKES: [string, Record<string, unknown>, string][] = [
     ...FOREIGN.map(([method, extra, name]): [string, Record<string, unknown>, string] => [
@@ -96,6 +99,11 @@ describe("an argument mistake starts no service and sends no request", () => {
     ]),
     ["a missing provider", { method: "models" }, "provider is required by models."],
     ["a missing role", { method: "ready" }, "role is required by ready."],
+    [
+      "a model that is not written <provider>/<model>",
+      { method: "ready", role: "plan", model: "model-1" },
+      "Argument model must be written <provider>/<model> or <provider>/<model>#<variant>.",
+    ],
     [
       "a role that is not configured",
       { method: "ready", role: "nope" },

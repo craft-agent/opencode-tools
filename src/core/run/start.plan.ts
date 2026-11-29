@@ -26,6 +26,7 @@ export async function resolveStartRole(
   directory: string,
   name: string,
   role: Role,
+  allowedProviders: readonly string[],
 ): Promise<ResolvedStart> {
   const location = { location: { directory } }
   const { client } = service
@@ -34,7 +35,14 @@ export async function resolveStartRole(
     client.model.list(location),
     client.model.default(location),
   ])
-  const resolved = resolveRole(name, role, agentsOf(agents), modelsOf(models), defaultModelOf(fallback))
+  const resolved = resolveRole({
+    name,
+    role,
+    agents: agentsOf(agents),
+    models: modelsOf(models),
+    fallback: defaultModelOf(fallback),
+    allowedProviders,
+  })
   if (resolved.findings.length > 0 || resolved.model === undefined) {
     throw new ToolError("invalid_argument", resolved.findings.map((finding) => finding.message).join(" "), {
       details: { findings: resolved.findings.map((finding) => finding.code) },

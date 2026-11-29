@@ -23,9 +23,11 @@ const agent = z.looseObject({
 
 const model = z.looseObject({
   id,
+  modelID: id.optional(),
   providerID: id,
   name: z.string(),
   status: z.string(),
+  capabilities: z.looseObject({ tools: z.boolean() }),
   variants: z.array(z.looseObject({ id: z.string() })),
 })
 
