@@ -5,6 +5,7 @@ import { activeSessions, inRun, sessionIfThere } from "../run/tree"
 import type { BoundTarget } from "../run/start.target"
 import type { ServiceConnection } from "../service/connect"
 import { MAX_SHOWN_DIRECTORY } from "../service/directory"
+import { isLastPage } from "../service/listing"
 import { sessionPageOf, type SessionEntry } from "../service/reply"
 import { shown } from "../text"
 import type { ToolContext } from "../tool"
@@ -32,7 +33,8 @@ export type Occupants = {
 
 /**
  * The top-level sessions the service lists for `directory`, for at most
- * `MAX_SESSION_PAGES` pages; `more` says the service held more than that.
+ * `MAX_SESSION_PAGES` pages, each read once the one before was not the last;
+ * `more` says the pages ran out before the last of the list.
  */
 async function sessionsIn(
   service: ServiceConnection,
@@ -40,7 +42,8 @@ async function sessionsIn(
 ): Promise<{ sessions: SessionEntry[]; more: boolean }> {
   const sessions: SessionEntry[] = []
   let cursor: string | undefined
-  for (let pages = 0; pages < MAX_SESSION_PAGES; pages += 1) {
+  let last = false
+  for (let pages = 0; pages < MAX_SESSION_PAGES && !last; pages += 1) {
     const page = sessionPageOf(
       await service.client.session.list({
         directory,
@@ -51,9 +54,9 @@ async function sessionsIn(
     )
     sessions.push(...page.sessions)
     cursor = page.next
-    if (cursor === undefined) break
+    last = isLastPage({ count: page.sessions.length, next: page.next }, LIST_PAGE_SIZE)
   }
-  return { sessions, more: cursor !== undefined }
+  return { sessions, more: !last }
 }
 
 /**
