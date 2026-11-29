@@ -96,10 +96,20 @@ function daysIn(year: number, month: number): number {
   return month === 2 ? (leap ? 29 : 28) : [4, 6, 9, 11].includes(month) ? 30 : 31
 }
 
-/** The calendar day `count` days after `day` (`YYYY-MM-DD`), counted on the calendar, so a day of 23 or 25 hours is one day. */
-function addDays(day: string, count: number): string {
+/** The calendar day `day` (`YYYY-MM-DD`) as `asUtc` gives it, at 00:00. */
+function utcOfDay(day: string): number {
   const [year, month, date] = day.split("-").map(Number)
-  return new Date(asUtc({ year, month, day: date }) + count * MS_PER_DAY).toISOString().slice(0, 10)
+  return asUtc({ year, month, day: date })
+}
+
+/** The calendar day `count` days after `day` (`YYYY-MM-DD`), counted on the calendar, so a day of 23 or 25 hours is one day. */
+export function addDays(day: string, count: number): string {
+  return new Date(utcOfDay(day) + count * MS_PER_DAY).toISOString().slice(0, 10)
+}
+
+/** How many calendar days lie from `first` through `last` (`YYYY-MM-DD`, `first` not after `last`), counted on the calendar, so a day of 23 or 25 hours is one day. */
+export function daysBetween(first: string, last: string): number {
+  return Math.round((utcOfDay(last) - utcOfDay(first)) / MS_PER_DAY) + 1
 }
 
 /** The calendar day an instant falls on in `timezone`, as `YYYY-MM-DD`. */
@@ -109,8 +119,22 @@ export function dayOf(ms: number, timezone: string): string {
 
 /** The first instant of the calendar day `day` (`YYYY-MM-DD`) in `timezone`, in epoch milliseconds. */
 export function startOfDay(day: string, timezone: string): number {
-  const [year, month, date] = day.split("-").map(Number)
-  return instantOf(asUtc({ year, month, day: date }), timezone)
+  return instantOf(utcOfDay(day), timezone)
+}
+
+/**
+ * The part of the calendar day `day` (`YYYY-MM-DD`) that lies in a period, from
+ * the later of the day's start and the period's start up to the earlier of the
+ * next day's start and the period's end; `undefined` when none of it does, as
+ * for a day the clocks skipped altogether.
+ */
+export function partOfDay(
+  day: string,
+  period: { from: number; to: number; timezone: string },
+): { from: number; to: number } | undefined {
+  const from = Math.max(period.from, startOfDay(day, period.timezone))
+  const to = Math.min(period.to, startOfDay(addDays(day, 1), period.timezone))
+  return from < to ? { from, to } : undefined
 }
 
 /** The instant a matched `from` or `to` stands for, or `undefined` for a time that does not exist. */
