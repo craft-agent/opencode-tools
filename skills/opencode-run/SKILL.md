@@ -1,6 +1,6 @@
 ---
 name: opencode-run
-description: 'Use when handing work to an OpenCode run and driving it: starting a run under a role in a Git worktree, continuing its session with another brief, waiting until it hands back, reading its state, its result, its messages and the files it changed, correcting it while it works, stopping it, and copying its session to build on it twice ("have OpenCode review this branch", "start a build run in this worktree", "is the run done?", "what did the run change?", "continue that session", "tell it to skip the migration", "stop that run", "try the other approach on a copy"). Covers choosing the start tool by the role''s policy, the wait loop, each state and what to do in it, when to steer, interrupt or continue, what an interrupt leaves behind, and every refusal. Not for checking what the service offers or whether a role is ready (opencode-service), not for answering a run''s permission requests or questions (opencode-request), and not for an instruction that must hold for a whole session (opencode-instruction).'
+description: 'Use when handing work to an OpenCode run and driving it: starting a run under a role in a Git worktree, continuing its session with another brief, waiting until it hands back, reading its state, result, messages and changed files, correcting it while it works, stopping it, copying its session, naming a model for a role and going on after a provider''s limit ("have OpenCode review this branch", "start a build run in this worktree", "is the run done?", "what did the run change?", "continue that session", "tell it to skip the migration", "stop that run", "try the other approach on a copy", "the run hit a rate limit"). Covers choosing the start tool by the role''s policy, the wait loop, each state, when to steer, interrupt or continue, which model a run uses, and every refusal. Not for checking what the service offers or whether a role is ready (opencode-service), answering a run''s permission requests or questions (opencode-request), or an instruction that must hold for a whole session (opencode-instruction).'
 metadata:
   toolset: run
 ---
@@ -71,18 +71,80 @@ what a run did (`changes`, `messages`) before you rely on it.
 
 The call returns once the brief is admitted. It does not wait for the turn.
 
-| Field     | Means                                                                        |
-| --------- | ---------------------------------------------------------------------------- |
-| `session` | the id to wait on, read and continue                                         |
-| `new`     | whether the call created the session                                         |
-| `state`   | `running`: the brief was admitted. `unknown`: see below                      |
-| `model`   | the model the run uses, as `<provider>/<model>#<variant>`                    |
-| `branch`  | the branch the run is bound to; null on a detached HEAD                      |
-| `note`    | where the run's standing instructions went: `entry` or the head of the brief |
+| Field        | Means                                                                        |
+| ------------ | ---------------------------------------------------------------------------- |
+| `session`    | the id to wait on, read and continue                                         |
+| `new`        | whether the call created the session                                         |
+| `state`      | `running`: the brief was admitted. `unknown`: see below                      |
+| `model`      | the model the run uses, as `<provider>/<model>#<variant>`                    |
+| `model_from` | where that model comes from: see "Choose a run's model"                      |
+| `branch`     | the branch the run is bound to; null on a detached HEAD                      |
+| `note`       | where the run's standing instructions went: `entry` or the head of the brief |
 
 `state` `unknown` means the service may or may not have taken the brief.
 Never send the brief again. Read the session with `get` first: it shows
 whether a turn started.
+
+## Choose a run's model
+
+Leave `model` out unless there is a reason to name one. A role runs on the
+model the person gave it, else on its agent's own, else on OpenCode's
+default, and that is the person's choice of engine for the work.
+
+Name a `model`, written `<provider>/<model>` with an optional `#<variant>`,
+when the person asks for one, or when a read told you to (see "A run that
+met a limit"). What you can name:
+
+- a model `opencode_service_read` `{"method":"models"}` lists when called
+  without a provider: the models of the providers the person allowed. An
+  empty list means the person allowed none;
+- the role's own `model` or `alternate`, as `status` shows them, whatever is
+  allowed.
+
+```json
+{ "role": "plan", "session": "ses_…", "model": "<provider>/<model>", "brief": "Go on from where the turn stopped." }
+```
+
+- **A named model stays.** It becomes that role's choice on the session and
+  on its forks: the role's later turns run on it with no `model` given.
+  Another role of the same session runs on its own model, never on this
+  one. To take a choice away, name the model the role runs on without one
+  (the role's `model` in `status`).
+- **It is checked first.** A model you may not name, one OpenCode does not
+  list, one that cannot call tools, or a variant the model lacks, is
+  refused with a finding and nothing is created or changed. Do not try
+  another model on your own: report the finding.
+- **`model_from` says what happened**: `named` (this call's `model`),
+  `choice` (one named earlier for this role), `role`, `agent`, `default`,
+  or `moved`. `choice_dropped` names a choice that no longer passed and was
+  dropped; the role's own model was used.
+- **`moved`** means something other than these tools changed the session's
+  model since the last start, usually the person's OpenCode after a limit,
+  and the session was left on it. That is right: do not name the role's
+  model to "put it back".
+- **You are refused on your own model** (finding `callers_model`), unless
+  the role allows it: a run must not be checked by the model that did the
+  work. Name another model you can name, or tell the person; do not look
+  for a spelling that passes.
+- **A subagent of the run uses its own agent's model.** Naming a model
+  changes the run's own session only.
+
+### A run that met a limit
+
+A read with `limit` true is a turn that failed because its provider refused
+for a quota or a rate, or a run whose own session keeps retrying for one.
+
+1. If the run is still `running` with `retry`, it may pass: a rate limit
+   often does within a minute or two. Wait once more, or interrupt it.
+2. Once it is `failed` (or after your interrupt), look at `alternate`: the
+   model the person set for this case. Continue the session naming it as
+   `model`. The work done so far is kept; a write run's files are as the
+   turn left them, so read `changes` first.
+3. With no `alternate`, tell the person what the error says. Name another
+   model only when they ask for one.
+
+A subagent's limit gives no `limit`: the run's model does not cure it, and
+the person's OpenCode decides what a subagent runs on.
 
 ## Follow a run
 
@@ -98,14 +160,14 @@ A call ends within the `wait_seconds` setting, 50 seconds unless it is set,
 so a long turn takes several waits. Between them you are free to do other
 work; the run goes on without you.
 
-| `state`       | Means                                                               | Do                                                                                              |
-| ------------- | ------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------- |
-| `running`     | a turn, or a subagent of the run, is under way                      | wait again; with `retry`, see below                                                             |
-| `waiting`     | the run is paused on a permission request or a question             | see "A run that waits"                                                                          |
-| `completed`   | the newest turn ended                                               | read `result`, then `changes` for a write run                                                   |
-| `failed`      | the newest turn ended in an error                                   | report `error`; do not start it again unasked                                                   |
-| `interrupted` | the turn was stopped, or stopped without its end (`resumes` true)   | see "Stop a run"; with `resumes`, OpenCode takes the turn up again when its service next starts |
-| `unknown`     | the session holds no turn, or a brief's admission was not confirmed | read `messages`; send nothing again on your own; a fork that has not run reads so too           |
+| `state`       | Means                                                               | Do                                                                                               |
+| ------------- | ------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------ |
+| `running`     | a turn, or a subagent of the run, is under way                      | wait again; with `retry`, see below                                                              |
+| `waiting`     | the run is paused on a permission request or a question             | see "A run that waits"                                                                           |
+| `completed`   | the newest turn ended                                               | read `result`, then `changes` for a write run                                                    |
+| `failed`      | the newest turn ended in an error                                   | report `error`; do not start it again unasked, except with `limit`: see "A run that met a limit" |
+| `interrupted` | the turn was stopped, or stopped without its end (`resumes` true)   | see "Stop a run"; with `resumes`, OpenCode takes the turn up again when its service next starts  |
+| `unknown`     | the session holds no turn, or a brief's admission was not confirmed | read `messages`; send nothing again on your own; a fork that has not run reads so too            |
 
 `completed` says the turn ended, not that the work is right. Check it as
 you would a colleague's: read the result, and for a write run the changes.
@@ -148,9 +210,9 @@ brief. It keeps what it learned.
 ```
 
 - The role may differ from the one before: a session that planned can go on
-  to build, through `opencode_run_start_write`. Its agent and its rules
-  become the new role's. Its model becomes the role's when the role names
-  one, and stays otherwise.
+  to build, through `opencode_run_start_write`. Its agent, its rules and
+  its model become the new role's; a model named for the first role stays
+  that role's.
 - The session must be idle. A running one is refused: wait for it, steer
   it, or interrupt it first.
 - It must still be in the worktree, the repository and on the branch it was
@@ -253,23 +315,25 @@ all, and `truncated` or `more` says when some are missing.
 
 ## When a call is refused
 
-| Code               | Says                                                  | Do                                                                     |
-| ------------------ | ----------------------------------------------------- | ---------------------------------------------------------------------- |
-| `invalid_argument` | the role has the other policy                         | use the tool it names                                                  |
-| `invalid_argument` | a finding about the role's agent or model             | report it; `opencode_service_read` `ready` explains it                 |
-| `invalid_argument` | the directory is not the top level of a Git worktree  | pass the top level                                                     |
-| `invalid_argument` | `reason` `running`: the session is running            | `wait`, then start or fork again; or steer it, or interrupt it         |
-| `invalid_argument` | `reason` `not_running`: a steer found no turn         | continue the session with a start; the message was not kept            |
-| `invalid_argument` | a fork of a session that holds no messages            | start a new session instead                                            |
-| `invalid_argument` | `reason` `worktree_busy`: another session runs there  | wait for it, or use another worktree                                   |
-| `stale`            | another call is starting a run in the worktree        | wait a few seconds and call once more; starts made together all refuse |
-| `stale`            | the session has left the worktree it was bound to     | start a new session                                                    |
-| `forbidden`        | the directory is one the person protected             | do not work around it; ask the person                                  |
-| `not_found`        | the session does not exist, or is not yours           | check the id; `list` shows your runs                                   |
-| `upstream_error`   | the service did not report back the session as set up | nothing was sent; report it and stop                                   |
-| `upstream_error`   | the call's time ended, or the service is unreachable  | nothing was sent before the brief; call again once the service answers |
-| `upstream_error`   | a steer whose admission or reading is not confirmed   | read the run (`messages`) before sending the message again             |
-| `upstream_error`   | a fork the service did not report back as bound       | the copy was removed; report it and stop                               |
+| Code               | Says                                                                                                                       | Do                                                                     |
+| ------------------ | -------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------- |
+| `invalid_argument` | the role has the other policy                                                                                              | use the tool it names                                                  |
+| `invalid_argument` | a finding about the model you named (`provider_not_allowed`, `model_unavailable`, `model_no_tools`, `variant_unavailable`) | nothing was changed; report it, or name one `models` lists             |
+| `invalid_argument` | finding `callers_model`: the model is your own                                                                             | name another model you can name, or tell the person                    |
+| `invalid_argument` | a finding about the role's agent or model                                                                                  | report it; `opencode_service_read` `ready` explains it                 |
+| `invalid_argument` | the directory is not the top level of a Git worktree                                                                       | pass the top level                                                     |
+| `invalid_argument` | `reason` `running`: the session is running                                                                                 | `wait`, then start or fork again; or steer it, or interrupt it         |
+| `invalid_argument` | `reason` `not_running`: a steer found no turn                                                                              | continue the session with a start; the message was not kept            |
+| `invalid_argument` | a fork of a session that holds no messages                                                                                 | start a new session instead                                            |
+| `invalid_argument` | `reason` `worktree_busy`: another session runs there                                                                       | wait for it, or use another worktree                                   |
+| `stale`            | another call is starting a run in the worktree                                                                             | wait a few seconds and call once more; starts made together all refuse |
+| `stale`            | the session has left the worktree it was bound to                                                                          | start a new session                                                    |
+| `forbidden`        | the directory is one the person protected                                                                                  | do not work around it; ask the person                                  |
+| `not_found`        | the session does not exist, or is not yours                                                                                | check the id; `list` shows your runs                                   |
+| `upstream_error`   | the service did not report back the session as set up                                                                      | nothing was sent; report it and stop                                   |
+| `upstream_error`   | the call's time ended, or the service is unreachable                                                                       | nothing was sent before the brief; call again once the service answers |
+| `upstream_error`   | a steer whose admission or reading is not confirmed                                                                        | read the run (`messages`) before sending the message again             |
+| `upstream_error`   | a fork the service did not report back as bound                                                                            | the copy was removed; report it and stop                               |
 
 ## Do not
 
