@@ -68,6 +68,7 @@ describe("a start on a fork", () => {
       agent: "build",
       policy: "write",
       model: "acme/model-1",
+      model_from: "default",
       directory: setup.directory,
       branch: "main",
       state: "running",
@@ -109,7 +110,7 @@ describe("a start on a fork", () => {
     expect(bindingOf(fakeSession(setup.service, result.session).metadata)).not.toHaveProperty("moved")
   })
 
-  test("keeps the source's model where the role names none, and the other keys of its metadata", async () => {
+  test("sets the model the role resolves to where the role names none, and keeps the other keys of the metadata", async () => {
     const moved = { providerID: "acme", id: "model-2", variant: "high" }
     const setup = await startSetup()
     await seedSource(setup, {
@@ -120,11 +121,11 @@ describe("a start on a fork", () => {
       },
     })
     const result = await startReadOnly({ role: "plan", brief: BRIEF, session: SOURCE, fork: true }, setup.ctx)
-    expect(result.model).toBe("acme/model-2#high")
+    expect(result.model).toBe("acme/model-1")
     const copy = fakeSession(setup.service, result.session)
-    expect(copy.model).toEqual(moved)
+    expect(copy.model).toMatchObject({ providerID: "acme", id: "model-1" })
     expect(copy.metadata!.other).toEqual({ kept: true })
-    expect(requestsTo(setup.service, "/model").filter((request) => request.method === "POST")).toEqual([])
+    expect(fakeSession(setup.service, SOURCE).model).toEqual(moved)
     expect(bindingOf(fakeSession(setup.service, SOURCE).metadata)?.starting).toEqual(MARK)
   })
 

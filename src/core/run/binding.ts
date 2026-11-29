@@ -135,6 +135,12 @@ export function unmarked(binding: Binding): Binding {
   return rest
 }
 
+/** A binding that names no model the tools set: the next start sets what it resolves. */
+export function withoutModel(binding: Binding): Binding {
+  const { model: _model, ...rest } = binding
+  return rest
+}
+
 /** Whether a session is being set up at `now`: marked less than STARTING_MS ago (and not in the future by more than that), and not busy since the mark. */
 export function isStarting(binding: Binding | undefined, time: { busy?: number }, now: number): boolean {
   const mark = binding?.starting

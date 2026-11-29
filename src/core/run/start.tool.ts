@@ -12,16 +12,18 @@ import { MAX_BRIEF, startInput, startOutput, type StartInput } from "./start.sch
 
 /** The role's own model as written, else what a run without one gets. */
 const MODEL_UNNAMED = "the agent's, else the service's default"
-/** What a continued session whose role names no model keeps. */
-const MODEL_KEPT = "the session's own"
+/** What the `Model` fact of a continued session says before what stands where the role's choice does not. */
+const MODEL_CHOICE_ELSE = "the role's choice on the session, else"
 /** The `Session` fact of a new session. */
 const SESSION_NEW = "new"
 /** What the `Session` fact of a start on a fork says before the id of the session it copies. */
 const SESSION_FORKED = "a fork of"
 
-/** The model fact: what the role says, or what stands where it names none. */
-function modelFact(role: Role, session: string | undefined): string {
-  return role.model ?? (session === undefined ? MODEL_UNNAMED : MODEL_KEPT)
+/** The model fact: the model the call names; else for a new session what the role says, or what stands where it names none; else for a continued or forked one the role's choice first. */
+function modelFact(args: StartInput, role: Role): string {
+  if (args.model !== undefined) return args.model
+  const own = role.model ?? MODEL_UNNAMED
+  return args.session === undefined ? own : `${MODEL_CHOICE_ELSE} ${own}`
 }
 
 /** The `Session` fact: a new session, the one that is continued, or the one that is forked. */
@@ -38,9 +40,14 @@ function descriptionOf(policy: Policy): string {
     `\`${other}\`. ` +
     `\`brief\` is the message that starts the run, 1 to ${MAX_BRIEF} characters. ` +
     "`directory` starts a new session there: an absolute path, the top level of a Git worktree, and the call's working directory when left out. " +
-    "`session` continues the session of an earlier start instead, which takes the role's agent and ruleset and its model when the role names one; give one of the two, not both. " +
+    "`session` continues the session of an earlier start instead, which takes the role's agent, ruleset and model; give one of the two, not both. " +
     "`fork` true with `session` starts on a copy of that session instead: the copy is set up as a continued session is, so its role may differ from the source's, and `session` is the copy, `forked_from` the source, and `new` true. " +
     "The source must be idle and stays as it was; a start that fails after the copy was made removes the copy. " +
+    "`model` runs this role on another model than its own, written `<provider>/<model>` with an optional `#<variant>`: one `opencode_service_read` method `models` lists without a provider, or the role's own model or `alternate`. " +
+    "It is checked before anything is created or changed, and stays this role's choice on the session and its forks until another is named; another role never runs on it. " +
+    "Naming the model the role runs on without a choice takes the choice away, so the role follows the settings again. " +
+    "Left out, the role's choice on the session applies, else the role's model, else the agent's own, else the service's default: `model_from` says which. " +
+    "A session that something else moved to another model since these tools last set one stays on it (`model_from` `moved`), unless `model` is given or the role resolves to another model. " +
     (policy === "write"
       ? "The run may edit files inside its worktree, and starts only while no other session is running there. "
       : "The run has no edit tools and is denied the git commands that write; it keeps its shell. ") +
@@ -83,7 +90,7 @@ function startToolOf(policy: Policy): ToolSpec<typeof startInput, typeof startOu
           { label: "Role", value: name },
           { label: "Agent", value: role.agent },
           { label: "Policy", value: role.policy },
-          { label: "Model", value: modelFact(role, args.session) },
+          { label: "Model", value: modelFact(args, role) },
           { label: "Session", value: sessionFact(args) },
         ],
         text: { label: "Brief", body: args.brief },

@@ -36,6 +36,7 @@ describe("continuing a session", () => {
       agent: "plan",
       policy: "read-only",
       model: "acme/model-1",
+      model_from: "default",
       directory: setup.directory,
       branch: "main",
       state: "running",
@@ -135,13 +136,14 @@ describe("continuing a session", () => {
 describe("the model of a continued session", () => {
   const MOVED = { providerID: "acme", id: "model-2", variant: "high" }
 
-  test("stays when the role names none, and is the one reported", async () => {
+  test("is the one the role resolves to when the role names none, whatever the session held", async () => {
     const setup = await startSetup()
     await seedRun(setup, "ses_mine", "plan", { model: MOVED })
     const result = await startReadOnly({ role: "plan", brief: BRIEF, session: "ses_mine" }, setup.ctx)
-    expect(result.model).toBe("acme/model-2#high")
-    expect(fakeSession(setup.service, "ses_mine").model).toEqual(MOVED)
-    expect(requestsTo(setup.service, "/model").filter((request) => request.method === "POST")).toEqual([])
+    expect(result).toMatchObject({ model: "acme/model-1", model_from: "default" })
+    expect(fakeSession(setup.service, "ses_mine").model).toMatchObject({ providerID: "acme", id: "model-1" })
+    const [switched] = requestsTo(setup.service, "/model").filter((request) => request.method === "POST")
+    expect(switched!.body).toEqual({ model: { providerID: "acme", id: "model-1" } })
   })
 
   test("switches to the role's model when it names one that differs", async () => {

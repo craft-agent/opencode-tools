@@ -34,6 +34,7 @@ describe("a new read-only run", () => {
       agent: "plan",
       policy: "read-only",
       model: "acme/model-1",
+      model_from: "default",
       directory,
       branch: "main",
       state: "running",
@@ -67,7 +68,7 @@ describe("a new read-only run", () => {
       agent: "plan",
       model: { providerID: "acme", id: "model-1" },
       permissions: await expectedRuleset(setup, "read-only"),
-      metadata: { [BINDING_KEY]: { ...expectedBinding(setup), starting } },
+      metadata: { [BINDING_KEY]: { ...expectedBinding(setup, "plan", { model: "acme/model-1" }), starting } },
     })
   })
 

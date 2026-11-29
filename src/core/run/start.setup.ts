@@ -4,7 +4,7 @@ import type { ServiceConnection } from "../service/connect"
 import { cleaned } from "../service/errors"
 import { sessionOf, type SessionEntry } from "../service/reply"
 import type { ModelRef } from "../service/resolve"
-import { bindingOf, sameBinding, unmarked, withBinding, type Binding } from "./binding"
+import { bindingOf, sameBinding, unmarked, withBinding, withoutModel, type Binding } from "./binding"
 import type { Rule } from "./rule"
 
 /** What a start sets a session up with, and so what it reads back from it. */
@@ -103,6 +103,27 @@ export async function reconfigureSession(
     permissions: setup.ruleset,
     metadata: withBinding(session.metadata, setup.binding),
   })
+}
+
+/**
+ * Takes the model the tools set, and the mark, out of the binding of a
+ * continued session whose setup failed halfway: it may be on a model the
+ * binding does not name, and a binding that names none lets the next start set
+ * what it resolves instead of keeping that model as one something else moved
+ * it to. Nothing is written for a session with no readable binding. Its own
+ * failure is ignored.
+ */
+export async function forgetModel(service: ServiceConnection, session: SessionEntry): Promise<void> {
+  const binding = bindingOf(session.metadata)
+  if (binding === undefined) return
+  try {
+    await service.client.session.update({
+      sessionID: session.id,
+      metadata: withBinding(session.metadata, withoutModel(unmarked(binding))),
+    })
+  } catch {
+    // The failure that made the start give up is the one the caller needs.
+  }
 }
 
 /**
