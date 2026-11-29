@@ -49,6 +49,20 @@ def require_plugins_setting(ctx: PluginContext) -> list[str]:
     return list(dict.fromkeys(name for item in value if (name := item.strip())))
 
 
+def notify_setting(ctx: PluginContext) -> bool:
+    """Whether a run's next stop is handed to its conversation: the ``notify`` setting, off when absent.
+
+    A wrong type is refused: a notification starts a turn nobody typed, so it is on only when the
+    person said so. It is no flag of ``settings_flags``.
+    """
+    value = ctx.get_config("notify")
+    if value is None:
+        return False
+    if not isinstance(value, bool):
+        raise SettingsError('setting "notify" must be true or false')
+    return value
+
+
 def emoji_setting(ctx: PluginContext, defaults: Mapping[str, str] | None = None) -> dict[str, str]:
     """The emoji per toolset: ``defaults`` (``project.TOOLSET_EMOJI``) with string entries of ``emoji`` merged over it.
 

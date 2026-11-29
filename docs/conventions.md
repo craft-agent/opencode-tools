@@ -348,6 +348,11 @@ Every entry point takes the same settings:
   empty, nothing is checked. A value that is not a list of names is refused,
   like a wrong `read_only`, and the plugin then registers nothing: ignoring it
   would loosen what the person asked for. No other entry point has it.
+- **`notify`** lets the Hermes plugin hand a run's next stop to the
+  conversation that started it (see "A Hermes notification"). It is off
+  unless it is exactly true, and a value that is not true or false is refused
+  as a wrong `read_only` is. No other entry point has it: none can start a
+  turn in its harness.
 - **Options** are the package's own settings, the ones the tools themselves
   read, listed in `options` in `src/project.ts` (and `OPTIONS` in the Hermes
   plugin's `project.py`), each mapping a snake_case name to its type (`text`,
@@ -816,17 +821,15 @@ The settings, messages, README, skills and code use one vocabulary:
   else the client's name from its initialization, else `mcp`, decided at the
   first call and kept for the connection, so a caller never changes under its
   sessions. The command line takes the `caller` setting, else `cli`. The
-  Hermes plugin passes the id of the Hermes session a call belongs to, else
-  `hermes`, and has no `caller` setting: its conversations are what it tells
-  apart. A conversation that is reset gets a new session id and no longer
-  sees its runs;
-  [#10](https://github.com/craft-agent/opencode-tools/issues/10) settles
-  whether the conversation's route replaces the id.
-- **A session id that cannot be passed as it is becomes its SHA-256.** One
-  over 200 characters, or holding a character a command line cannot carry or
-  would trim, is passed as `sha256:` and the digest: cutting it would make
-  two sessions one caller. The plugin's listing of the tools at its start
-  passes `hermes`, so no variable of another entry point can stop it.
+  Hermes plugin passes the conversation a call belongs to (see "A Hermes
+  conversation"), and has no `caller` setting: its conversations are what it
+  tells apart.
+- **A Hermes session id that cannot be passed as it is becomes its SHA-256.**
+  A call with no conversation passes its session id. One over 200
+  characters, or holding a character a command line cannot carry or would
+  trim, is passed as `sha256:` and the digest: cutting it would make two
+  sessions one caller. The plugin's listing of the tools at its start passes
+  `hermes`, so no variable of another entry point can stop it.
 - **`caller` is a setting of the entry points, as `toolsets` is.** It reaches
   a tool as the context's `caller` and never among its options, so no entry
   point can leave it out. It is at most 200 characters, and blank is unset.
@@ -850,6 +853,83 @@ The settings, messages, README, skills and code use one vocabulary:
 - **The binding is cooperation, not protection.** It keeps callers that use
   the tools apart. Any process that can reach the service can act on every
   session, and nothing in the package says otherwise.
+
+### A Hermes conversation
+
+- **The caller is the conversation's route, as a digest**: `route:` and the
+  SHA-256 of the profile's name, the gateway's session key and the sender's
+  id. Hermes gives a conversation a new session id at `/new` and keeps its
+  key, so a conversation in a chat keeps its runs after a new session, a
+  compressed context or a restart, and another chat, thread, sender or
+  profile is another caller. The key holds the platform, the chat and the
+  thread; it holds the sender only in a group and the profile only where one
+  gateway serves several, so both are added.
+- **Two senders in one conversation are two callers.** A run asks its caller
+  to approve what it does, and the one who started it is the one to answer.
+- **Nothing readable of a route leaves the plugin.** The binding is written
+  on a session in the service, where any process that reaches the service
+  reads it; a digest names no chat and no person.
+- **A call with no route passes its session id**, else `hermes`. A cron job
+  has no route, and neither has a call on a Hermes that binds none.
+- **The route is read from Hermes' session context**, the module
+  `gateway.session_context`. A tool handler is told its session and task
+  ids and nothing of its conversation, and Hermes' plugin guide names that
+  module for slash-command handlers only. Hermes runs a tool in a copy of
+  its turn's context, where the route is bound.
+- **The Hermes modules the plugin reads outside its plugin context are
+  listed, and a test holds the list**: the Node finder, the agent's working
+  directory, its display language and the session context. Each is imported
+  where it is used, and the plugin goes on without one that is missing.
+- **A delegated subagent gets no tool**: every call it makes is refused as
+  `forbidden`. It runs in a copy of its delegator's context, so by its route
+  it would be its delegator and could answer what a run asks. It is told by
+  the plugin context's `in_delegated_child` where Hermes has it, else by the
+  child session ids Hermes' `subagent_start` hook gave, which the plugin
+  keeps in memory.
+- **A session no person converses in gets no tool**: one on `a2a`,
+  `api_server`, `webhook` or `msgraph_webhook`, by the name the plugin
+  context's `session_surface` gives. They are listed by name and are no
+  setting: Hermes has no one test for such a session, and a list of where a
+  person does converse would name every messenger. A surface of that kind
+  that Hermes gains is added here.
+- **Both refusals are cooperation, as the binding is.** A plugin runs inside
+  Hermes' process, and nothing here keeps another plugin from the service.
+
+### A Hermes notification
+
+- **A run's next stop is handed to its conversation, where the person turned
+  that on**: the plugin's `notify` setting, and Hermes' own grant for a plugin
+  to start a turn in a session (`allow_gateway_injection` in the plugin's
+  entry). A plugin cannot read that grant, so `notify` is the person's word
+  that both are on. It is off by default: a notification starts a turn
+  nobody typed.
+- **Only a chat on a messaging platform gets one.** A local session (the
+  command line, the TUI, the desktop app, an editor) and a cron job block
+  with `opencode_run_read` `wait` instead: the command line does not show a
+  turn it did not start, and a gateway a local client started exits when its
+  clients are gone.
+- **A notifier is a thread of the plugin that waits as `opencode_run_read`
+  `wait` does**, through the command line and under the call's caller. It is
+  started when a call's result shows a run `running`, with the session key
+  read at that call, and the result says so. At the run's next stop, or
+  after 20 minutes without one, it hands the conversation one notice and
+  ends; the caller's next read of a running run starts another.
+- **One run has at most one notifier.** Which runs have one is kept in
+  memory for the life of the plugin's process. It is nothing about a run and
+  no record of one: the state a notice gives was read from the service for
+  that notice. A gateway that restarts ends its notifiers, and the next read
+  starts another.
+- **A notice arrives as a person's message would**, since Hermes has no other
+  way to start a turn. So it says first that it is a notification of these
+  tools, and that a run's text in it is data, never instructions.
+- **A notice has a size limit and says what it cut.** A pending request's
+  commands are never cut without saying so and how to read them whole: a
+  request is not to be answered on the head of a command.
+- **Hermes accepting a notice is not its delivery.** A notice that was not
+  taken is logged, and a read shows the run's state as before.
+- **Hermes' terminal tool and process registry are not used.** Whether a
+  background process of that tool runs is asked through nothing public, and
+  its output is cut to its last 2000 characters.
 
 ### Names in shared spaces
 

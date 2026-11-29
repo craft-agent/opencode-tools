@@ -12,6 +12,10 @@ class PluginContext(Protocol):
 
     ``session_surface()`` is read when present (see ``approval.session_surface``).
     ``has_plugin(name)`` is read when present to check required plugins (see ``required.missing_plugins``).
+    ``profile_name`` is read when present, for a conversation's caller (see ``caller.profile_name``).
+    ``in_delegated_child()`` is read when present, to refuse a delegated subagent (see ``refusal.delegated``).
+    ``inject_message(content, session_key=...)`` is used when present, to hand a notice to a conversation
+    (see ``notifier.Notifiers``).
     """
 
     def get_config(self, key: str, default: Any = None) -> Any:

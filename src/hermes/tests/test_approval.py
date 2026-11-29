@@ -166,7 +166,7 @@ class ApprovalHookTest(FakeCliCase):
             ctx = self.register(ctx=SurfaceContext())
             decision = ctx.hooks[0][1](tool_name="demo_thing_create", args={})
             self.assertEqual(decision["message"], f"{CREATE}{DETAILS}Target: target/one")
-            surface.assert_called_once_with()
+            self.assertEqual(surface.call_count, 2)  # the refusal's check, then the card's
 
     def test_a_bad_description_preserves_the_message_and_resources(self) -> None:
         for description in (

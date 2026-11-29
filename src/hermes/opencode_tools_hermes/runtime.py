@@ -17,6 +17,9 @@ from . import project
 #: Whether processes have groups the plugin can signal as a whole.
 _POSIX = os.name == "posix"
 
+#: What the plugin allows a call beyond its own limit, in seconds, so the tool's answer arrives first.
+CALL_MARGIN_SECONDS = 30
+
 #: How long a command line that was sent ``SIGTERM`` may keep running before it is sent ``SIGKILL``, in seconds.
 TERMINATE_GRACE_SECONDS = 2
 

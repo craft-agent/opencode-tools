@@ -36,8 +36,9 @@ tagged `v<version>`; consumers pin a tag or the same npm version.
   tests or skills; they reach it as settings. The two default roles are
   OpenCode's own agents.
 - **No record of a run.** A run's state is read from the service each time. A
-  state file, a watcher or a stored process id would be a second record that
-  disagrees with the service.
+  state file or a stored process id would be a second record that disagrees
+  with the service. What waits on a run for its caller, as the Hermes
+  plugin's notifier does, keeps nothing of the run.
 - **A session belongs to its caller.** Every tool that lists, reads or acts on
   a session checks its binding first; another caller's session, or a person's
   own, answers as one that does not exist. The history read is the one
