@@ -96,7 +96,7 @@ describe("historyPageOf", () => {
 describe("usagePageOf", () => {
   test("reads assistant rows and nothing of their content", () => {
     expect(usagePageOf({ data: [assistant], cursor: { next: "c3" } })).toEqual({
-      messages: [{ created: 10, agent: "build", model, tokens: flat, cost: 0.25 }],
+      messages: [{ created: 10, completed: 11, agent: "build", model, tokens: flat, cost: 0.25 }],
       count: 1,
       next: "c3",
     })
@@ -115,6 +115,19 @@ describe("usagePageOf", () => {
   test("reads a running message without totals", () => {
     const { tokens: _tokens, cost: _cost, ...running } = { ...assistant, time: { created: 10 } }
     expect(usagePageOf({ data: [running], cursor: {} }).messages).toEqual([{ created: 10, agent: "build", model }])
+  })
+
+  test("reads a step its provider refused as ended, with no totals and nothing of its error", () => {
+    const { tokens: _tokens, cost: _cost, content: _content, ...rest } = assistant
+    const refused = {
+      ...rest,
+      content: [],
+      finish: "error",
+      error: { type: "provider.invalid-request", message: "secret refusal" },
+    }
+    const page = usagePageOf({ data: [refused], cursor: {} })
+    expect(page.messages).toEqual([{ created: 10, completed: 11, agent: "build", model }])
+    expect(JSON.stringify(page)).not.toContain("secret refusal")
   })
 
   test("keeps the variant of the model", () => {

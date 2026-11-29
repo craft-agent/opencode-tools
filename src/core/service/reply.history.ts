@@ -21,7 +21,7 @@ const cursor = z.looseObject({ cursor: z.looseObject({ next: z.string().nullish(
 
 const row = z.looseObject({ type: z.string() })
 const assistantRow = z.looseObject({
-  time: z.looseObject({ created: z.number() }),
+  time: z.looseObject({ created: z.number(), completed: z.number().optional() }),
   agent: z.string(),
   model: z.looseObject({ id: z.string().min(1), providerID: z.string().min(1), variant: z.string().optional() }),
   tokens: tokens.optional(),
@@ -44,9 +44,11 @@ export type HistorySession = SessionEntry & {
 /** What an assistant message says of its usage; its content is not read. */
 export type UsageMessage = {
   created: number
+  /** When the message ended, absent while it is still written. */
+  completed?: number
   agent: string
   model: { providerID: string; id: string; variant?: string }
-  /** Absent while the message is still written. */
+  /** Absent while the message is still written, and for ever on one that ended without usage, as a step its provider refused. */
   tokens?: TokenCounts
   /** In US dollars; absent with `tokens`, and where the service wrote none. */
   cost?: number
@@ -80,6 +82,7 @@ function usageOf(value: z.output<typeof assistantRow>): UsageMessage {
   const { model, tokens: counts, cost } = value
   return {
     created: value.time.created,
+    ...(value.time.completed !== undefined && { completed: value.time.completed }),
     agent: value.agent,
     model: {
       providerID: model.providerID,
