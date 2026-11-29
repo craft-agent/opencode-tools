@@ -19,6 +19,7 @@ provides_tools:
   - opencode_run_start_write
   - opencode_run_steer
   - opencode_service_read
+  - opencode_worktree_enter
 provides_hooks:
   - pre_tool_call
 config_schema:

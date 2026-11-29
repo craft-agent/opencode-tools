@@ -10,6 +10,7 @@ import { opencodeRunInterrupt } from "./core/run/interrupt.tool"
 import { opencodeRunStart, opencodeRunStartWrite } from "./core/run/start.tool"
 import { opencodeRunSteer } from "./core/run/steer.tool"
 import { opencodeServiceRead } from "./core/service/read"
+import { opencodeWorktreeEnter } from "./core/worktree/enter.tool"
 
 /** Every tool spec of the package; entry points register their tools from this list. */
 export const ALL_TOOLS: ToolSpec[] = [
@@ -25,4 +26,5 @@ export const ALL_TOOLS: ToolSpec[] = [
   opencodeInstructionRead,
   opencodeInstructionSet,
   opencodeInstructionRemove,
+  opencodeWorktreeEnter,
 ]

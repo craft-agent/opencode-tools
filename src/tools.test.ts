@@ -33,4 +33,9 @@ describe("the package's toolsets", () => {
     expect(PROJECT.toolsets).toContain("instruction")
     expect(PROJECT.defaultToolsets).not.toContain("instruction")
   })
+
+  test("the worktree toolset is opt-in", () => {
+    expect(PROJECT.toolsets).toContain("worktree")
+    expect(PROJECT.defaultToolsets).not.toContain("worktree")
+  })
 })
