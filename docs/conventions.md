@@ -1477,8 +1477,18 @@ installed, and run a project's start command inside the request.
   statistics answer: a month on a machine in daily use took four seconds.
   Anything else reads each session's assistant messages, a few sessions at a
   time, which the service returns only with their content: the same month
-  took a minute. Both count the same messages, and the statistics add what
-  compaction used. `source` names the one that was read.
+  took a minute. Both count the same messages, and `source` names the one
+  that was read. The statistics add what compaction used, and count among the
+  sessions one that only took a prompt in the period.
+- **The statistics give tokens for a range, not for each day of it**, so
+  usage by day asks for each day of the period by itself, the newest first
+  and a few at a time, and a day that was not read is said as a session is.
+  The totals come from one request for the whole period, so they are whole
+  even then.
+- **Where the request for the whole period fails, the messages are read.** A
+  service without the route refuses it in a way that cannot be told from
+  another failure, and a service that fails in general fails the read of the
+  messages too, which is then the error the call gives.
 - **A result that could not read everything is partial and says what is
   missing**: the sessions not read, because the call's time ended first or
   their read failed, the messages still being written, and that the list of
