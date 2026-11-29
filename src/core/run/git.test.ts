@@ -1,21 +1,10 @@
 import { afterEach, describe, expect, test } from "bun:test"
-import { chmod, writeFile } from "node:fs/promises"
-import { join } from "node:path"
 import { startDeadline } from "../deadline"
 import { isAbortError } from "../errors"
 import { GIT_TIMEOUT_MS, runGit } from "./git"
-import { callOf, cleanup, runtimeWith, tempDir } from "./git.testing"
+import { callOf, cleanup, fakeGit, runtimeWith, tempDir } from "./git.testing"
 
 afterEach(cleanup)
-
-/** Puts a fake `git` with `body` in a new directory and returns the directory. */
-async function fakeGit(body: string): Promise<string> {
-  const directory = await tempDir()
-  const path = join(directory, "git")
-  await writeFile(path, `#!/bin/sh\n${body}\n`)
-  await chmod(path, 0o755)
-  return directory
-}
 
 describe("runGit", () => {
   test("gives git the path, the home and its switches, and nothing else", async () => {
