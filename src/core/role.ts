@@ -35,8 +35,10 @@ const ROLE_KEYS = ["agent", "policy", "model", "alternate", "caller_model", "not
 export const CALLER_MODEL_VALUES = ["refuse", "allow"] as const
 /** Every policy, in the order the settings name them. */
 export const POLICIES: readonly Policy[] = ["read-only", "write"]
-const VARIANT_SEPARATOR = "#"
-const PROVIDER_SEPARATOR = "/"
+/** What comes between a model and its variant. */
+export const VARIANT_SEPARATOR = "#"
+/** What comes between a provider and its model. */
+export const PROVIDER_SEPARATOR = "/"
 
 /**
  * The parts of a model written `<provider>/<model>` with an optional
