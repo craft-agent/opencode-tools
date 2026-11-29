@@ -628,6 +628,7 @@ The settings, messages, README, skills and code use one vocabulary:
 | turn           | one brief of a run and the work that follows, until the session is idle    |
 | caller         | whoever a call is made for: an opaque text the entry point supplies        |
 | role           | a name for an OpenCode agent and a policy, with an optional model and note |
+| choice         | the model a caller named for a role, kept on the session for that role     |
 | policy         | what a run may change: `read-only` or `write`                              |
 | ruleset        | the permission rules the package gives a run's session                     |
 | request        | what a run is paused on: a permission request or a question                |
@@ -832,6 +833,9 @@ The settings, messages, README, skills and code use one vocabulary:
   listed, and reading, steering or answering it fails as `not_found`, worded
   as for a session that does not exist. A session with no binding is a
   person's own.
+- **Which models a caller answers with is a setting, not part of `caller`.**
+  `src/core/` reads `caller_models` as it reads any setting and compares the
+  names; an entry point that learns the model from its harness adds it there.
 - **The binding is cooperation, not protection.** It keeps callers that use
   the tools apart. Any process that can reach the service can act on every
   session, and nothing in the package says otherwise.
@@ -843,7 +847,9 @@ The settings, messages, README, skills and code use one vocabulary:
   (1), `caller`, `role`, `repository` and `branch`, and `starting` while a
   start sets the session up: the time and a token of that call. `moved` is
   the idle time the session had when the tools last moved it, which tells a
-  read where to look (see "A worktree of its own"). A domain that binds more
+  read where to look (see "A worktree of its own"). `choices` holds the model
+  a caller named for a role, by role name, and `model` the model the tools
+  last set on the session (see "A run's model"). A domain that binds more
   adds its fields here first. A session's other metadata is kept:
   the service replaces metadata as a whole, so a tool writes back what it
   read with its own key changed.
@@ -853,20 +859,24 @@ The settings, messages, README, skills and code use one vocabulary:
 
 ### Roles
 
-- **`roles` maps a name to `agent`, `policy` and, optionally, `model` and
-  `note`.** A name is `[a-z][a-z0-9_]{0,23}`; `agent` is a primary agent the
-  service lists; `model` is written as OpenCode writes one,
-  `<provider>/<model>` with an optional `#<variant>`, and read as OpenCode
-  reads it: the provider ends at the first `/`, and the variant starts after
-  the first `#` that follows.
+- **`roles` maps a name to `agent`, `policy` and, optionally, `model`,
+  `alternate`, `caller_model` and `note`.** A name is `[a-z][a-z0-9_]{0,23}`;
+  `agent` is a primary agent the service lists; `model` is written as
+  OpenCode writes one, `<provider>/<model>` with an optional `#<variant>`,
+  and read as OpenCode reads it: the provider ends at the first `/`, and the
+  variant starts after the first `#` that follows. `alternate` is a second
+  model, written the same way, for when the first is refused for a limit;
+  `caller_model` is `refuse` or `allow`, and `refuse` when left out (see "A
+  run's model").
 - **With no `roles` configured there are two**: `plan`, OpenCode's own `plan`
   agent with the `read-only` policy, and `build`, its own `build` agent with
   the `write` policy. They are the agents every OpenCode has, so the tools
   work as installed. Configured `roles` replace both.
 - **A role that breaks the shape is refused when the settings are read**, as
   `invalid_argument` naming the role: a name outside the pattern, a missing
-  `agent` or `policy`, a `model` not written as above, a key that is none of
-  the four, or more than 20 roles. An entry point that started with a broken
+  `agent` or `policy`, a `model` or an `alternate` not written as above, a
+  `caller_model` that is neither word, a key that is none of the six, or
+  more than 20 roles. An entry point that started with a broken
   role would fail at the first run instead, far from the mistake.
 - **Code keys on the policy, never on a role's or an agent's name.**
 
@@ -899,8 +909,7 @@ The settings, messages, README, skills and code use one vocabulary:
 - **A continued session is set up again.** Its agent, its ruleset and its
   binding are sent with every start, so a role can change between turns: a
   session that planned can go on to build, through the write tool. Its model
-  becomes the role's when the role names one and stays otherwise, since the
-  service may have moved the session to another.
+  is resolved anew as well (see "A run's model").
 - **A start refuses a session that is running.** A prompt to one is never
   refused by the service, and even a queued one joins the turn in flight.
   Adding to a running turn is steering, a tool of its own.
@@ -920,6 +929,90 @@ The settings, messages, README, skills and code use one vocabulary:
   replaces the first.
 - **A write run is not started while another session runs in its worktree**,
   whoever it belongs to. Read-only runs may share one.
+
+### A run's model
+
+The service keeps a model on the session, and a prompt carries none. It takes
+any provider, model and variant when one is set, and checks them only when a
+turn runs: a turn on a model it does not list ends at once as failed, with no
+reply. It never changes a session's model by itself; a plugin can, and a
+person.
+
+- **A start can name a model**, written as a role's is. Both start tools take
+  it. There is no argument for a variant alone: a variant belongs to a model,
+  and one given alone would bind to whatever model the session happened to
+  be on.
+- **A model for one turn is a change to the session**, since the service has
+  no other kind. So a named model stays, as its role's choice.
+- **Every start resolves its role's model anew**: the model named, else the
+  role's choice on the session, else the role's `model`, else the agent's
+  own, else the service's default. The start's result says which of these
+  gave the model. A session's model is never carried from one role to the
+  next: a session that planned on one model is built on the build role's.
+- **A named model is checked before a session is created or changed**: its
+  provider is one of `allowed_providers`, the service lists the model, the
+  model can call tools, and the variant is one of the model's. It is refused
+  as `invalid_argument` with its findings, and never replaced by another:
+  the caller asked for one engine, and another would return a result nobody
+  asked for.
+- **A role's own `model` and `alternate` are the person's choices**, and are
+  accepted for that role whatever `allowed_providers` holds, by provider and
+  model. They are checked against the service's list like any other, tool
+  use included, by the start and by `ready`.
+- **A model that cannot call tools is refused.** The service lists such
+  models among the others, and a turn on one fails or does nothing.
+- **A choice is written only when a caller names a model**, into the
+  binding, by role name. A role's own model is never written there: it is
+  read from the settings each time, so a person who changes it changes the
+  next turn.
+- **A choice is checked again each time it is used**, as a named model is.
+  One that no longer passes is dropped, the role's own model applies, and
+  the result says so. The binding is metadata any process can write.
+- **A fork keeps its source's choices**, as it keeps the binding, and so
+  does a start that forks.
+- **A session something else moved to another model is not moved back.** The
+  binding names the model the tools last set. Where the session's model is
+  no longer that one, and this start would set that very one again, the
+  session keeps the model it is on, as long as the service lists it and it
+  can call tools; the binding keeps naming the model the tools set. Setting
+  it again would send the session back to a model that was refused, and
+  rewrite its prompt cache. A model the caller names for this turn is set,
+  and so is the model of a role that resolves to another.
+- **Who moved a session is not asked.** The history says that a model
+  changed, with the one before, and not who changed it.
+- **Nothing switches to a role's `alternate` by itself.** A read of a run
+  whose turn failed for a limit, or keeps retrying for one, names the
+  alternate of the role its session is bound to. The caller starts again
+  naming it, and it is then that role's choice. A start that switched after
+  a failed turn would try the refused model first in every new session, and
+  would hide from the caller which model did the work.
+- **A limit is told by the type of the error the service wrote**, never by
+  its words: `provider.quota`, `provider.rate-limit`, and a type of the
+  provider's that ends in `-limit`.
+- **A run is refused on the model its caller answers with**, unless its
+  role says `caller_model: allow`: an agent would otherwise judge or build
+  with the model it then accepts the work with. The model compared is the
+  one the turn would run on, however it was resolved, one the session was
+  moved to included. It is a finding like the others, of the start and of
+  `ready`.
+- **Two names are the same model** when they are equal once the provider is
+  dropped (what precedes the last `/`), the letters are lowered and a dated
+  snapshot's suffix is taken off, or when the service lists one as another
+  name of the other: it lists a speed tier with the model it is. The names
+  of providers and models are not known to the package.
+- **What a caller answers with is the setting `caller_models`.** No protocol
+  the tools are delivered through tells a tool its caller's model, so a
+  person writes it down, or an entry point whose harness tells it adds it
+  to the setting with each call. With no model known nothing is refused,
+  and `status` says that none is known: refusing a named model then would
+  keep a turn's model out of reach until a person configured something.
+- **A model named for a run is its own session's.** A subagent runs on its
+  own agent's model, and on its parent's only where the agent names none.
+- **`status` gives each role's model, its alternate and whether it allows
+  the caller's own**, the allowed providers and the caller's models.
+  `models` without a provider lists what a caller can name: the models of
+  the allowed providers that can call tools, each marked when it is the
+  caller's own. `ready` takes the model a start would name.
 
 ### The ruleset
 
@@ -1311,7 +1404,8 @@ installed, and run a project's start command inside the request.
   the settings are read. This adds to the types under "Toolsets and
   settings".
 - **Every setting but three is unset by default**: `caller`, `note`, `rules`,
-  `never_approve`, `read_roots`, `output_roots` and `protected_dirs`. `roles`
+  `never_approve`, `read_roots`, `output_roots`, `protected_dirs`,
+  `allowed_providers` and `caller_models`. `roles`
   and `wait_seconds` have the defaults above, and `worktree_root` the
   package's own data directory (see "A worktree of its own").
 - **A domain adds its settings here before it uses them.**
@@ -1319,6 +1413,12 @@ installed, and run a project's start command inside the request.
   without control characters of at most 200 characters. A pattern is matched
   to an action as a whole, and to nothing else of a request: what a command
   holds is the ruleset's to deny.
+- **`allowed_providers` is a list of at most 50 provider ids**, as the
+  service lists them. Unset, a caller can name no model: which engines an
+  agent may choose between, and pay for, is a person's to say.
+- **`caller_models` is a list of at most 20 model names**, each with or
+  without its provider, and a variant is not looked at. An entry of either
+  list is text without control characters of at most 200 characters.
 
 ### Text a tool reads
 
@@ -1347,7 +1447,10 @@ installed, and run a project's start command inside the request.
   an idle session is done when the call returns and leaves an empty turn in
   the history, one of a running session waits for its next step, a move
   takes up what waits in the inbox, and the diff of a turn whose directory
-  is gone fails.
+  is gone fails. A session takes any model, a change of model leaves its
+  entry in the history while setting the same one again leaves none, and a
+  turn on a model or a variant the service does not list ends at once as
+  failed, with no reply.
 - **The tool context has an optional `runtime`**: the environment, the clock,
   how the service is found, the `fetch` its requests go through and how a
   program is left running. An entry point leaves it out and gets the real
