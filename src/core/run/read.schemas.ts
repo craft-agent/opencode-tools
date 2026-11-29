@@ -191,7 +191,10 @@ export const runReadOutput = z.object({
     .boolean()
     .optional()
     .describe("State `interrupted`: true when OpenCode takes the turn up again when the service next starts."),
-  message: z.string().optional().describe("States `interrupted` and `unknown`: what the state means."),
+  message: z
+    .string()
+    .optional()
+    .describe("States `interrupted` and `unknown`, and method `changes` with `worktree_gone`: what it means."),
   timed_out: z
     .boolean()
     .optional()
@@ -204,6 +207,12 @@ export const runReadOutput = z.object({
     .array(fileSchema)
     .optional()
     .describe(`Method \`changes\`: the files the newest turn changed, at most ${MAX_CHANGED_FILES}.`),
+  worktree_gone: z
+    .boolean()
+    .optional()
+    .describe(
+      "Method `changes`: present and true when a turn's files could not be read because the worktree it ran in was removed.",
+    ),
 })
 
 /** What `get` and `wait` say of a run beyond its session: its identity, its state and what the state says. */

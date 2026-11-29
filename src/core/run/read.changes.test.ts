@@ -1,11 +1,22 @@
-import { describe, expect, test } from "bun:test"
+import { afterEach, describe, expect, test } from "bun:test"
+import { writeFile } from "node:fs/promises"
+import { tmpdir } from "node:os"
+import { join } from "node:path"
 import type { FileDiffInfo } from "@opencode/client"
+import { MAX_SHOWN_DIRECTORY } from "../service/directory"
 import { failure } from "../service/read.testing"
-import { fakeSession, type FakeService } from "../service/testing"
+import { fakeEnd, fakeMove, fakeSession, type FakeService } from "../service/testing"
+import { shown } from "../text"
+import { cleanup, tempDir } from "./git.testing"
 import { MAX_CHANGED_FILES, MAX_FILE_NAME, MAX_PATCH_CHARACTERS } from "./read.schemas"
-import { boundRun, readRun, requestsTo, runSetup } from "./read.testing"
+import { beginTurn, boundRun, readRun, requestsTo, runSetup } from "./read.testing"
+
+afterEach(cleanup)
 
 const ID = "ses_run"
+const OTHER = "/work/other"
+const HTTP_NOT_FOUND = 404
+const HTTP_BAD_REQUEST = 400
 
 const changes = (ctx: Parameters<typeof readRun>[1], extra: Record<string, unknown> = {}) =>
   readRun({ method: "changes", session: ID, ...extra }, ctx)
@@ -140,6 +151,98 @@ describe("changes: the budget for patches", () => {
     boundRun(service, ID)
     changed(service, { patch: "@@\r\n-a\u0000b\n+c\u202ed" })
     expect((await changes(ctx, { patches: true })).files![0]!.patch).toBe("@@\n-a b\n+c d")
+  })
+})
+
+describe("changes: a worktree that is gone", () => {
+  const GONE = join(tmpdir(), "run-read-changes-gone", "worktree")
+
+  test("says so, with no files, when the service cannot read the turn and its directory is not there", async () => {
+    const { service, ctx } = runSetup({ state: { missingDirectories: [GONE] } })
+    boundRun(service, ID, { directory: GONE })
+    changed(service, {})
+    expect(await changes(ctx)).toEqual({
+      method: "changes",
+      service_started: false,
+      files: [],
+      total: 0,
+      truncated: false,
+      worktree_gone: true,
+      message: `The worktree the turn ran in is gone: ${shown(GONE, MAX_SHOWN_DIRECTORY)}. Its changes are on the branch the run worked on; read them with git.`,
+    })
+  })
+
+  test("names the directory the turn ran in, not the one the session was moved to since", async () => {
+    const { service, ctx } = runSetup({ state: { missingDirectories: [GONE] } })
+    boundRun(service, ID, { directory: GONE })
+    beginTurn(service, ID)
+    fakeEnd(service, ID, "succeeded")
+    service.clock.now += 1000
+    fakeMove(service, ID, OTHER)
+    const result = await changes(ctx)
+    expect(result).toMatchObject({ worktree_gone: true, files: [] })
+    expect(result.message).toContain(GONE)
+    expect(result.message).not.toContain(OTHER)
+  })
+
+  test("cuts a very long directory as other directories are cut", async () => {
+    const long = join(tmpdir(), "run-read-changes-gone", "d".repeat(MAX_SHOWN_DIRECTORY * 2))
+    const { service, ctx } = runSetup({ state: { missingDirectories: [long] } })
+    boundRun(service, ID, { directory: long })
+    const { message } = await changes(ctx)
+    expect(message).toContain(shown(long, MAX_SHOWN_DIRECTORY))
+    expect(message).not.toContain(long)
+  })
+
+  /** The error of a diff the service cannot read in a directory that is there. */
+  async function errorWithDirectoryThere() {
+    const directory = await tempDir()
+    const { service, ctx } = runSetup({ state: { missingDirectories: [directory] } })
+    boundRun(service, ID, { directory })
+    return failure(changes(ctx))
+  }
+
+  test("is the service's error when the directory the turn ran in is there", async () => {
+    const error = await errorWithDirectoryThere()
+    expect(error.code).toBe("upstream_error")
+    expect(error.message).not.toContain("worktree")
+  })
+
+  test("says so when the path is there but is not a directory", async () => {
+    const directory = join(await tempDir(), "file.txt")
+    await writeFile(directory, "x")
+    const { service, ctx } = runSetup({ state: { missingDirectories: [directory] } })
+    boundRun(service, ID, { directory })
+    expect(await changes(ctx)).toMatchObject({ worktree_gone: true })
+  })
+
+  test("is the service's error, unchanged, when the newest messages cannot be read", async () => {
+    const { service, ctx } = runSetup({ state: { missingDirectories: [GONE] } })
+    boundRun(service, ID, { directory: GONE })
+    service.failNext(/\/message$/, new Response("{}", { status: HTTP_NOT_FOUND }))
+    const error = await failure(changes(ctx))
+    expect(error).toMatchObject({ code: "upstream_error", message: (await errorWithDirectoryThere()).message })
+  })
+
+  test("is any other error of the service, unchanged, and reads no messages", async () => {
+    const { service, ctx } = runSetup()
+    boundRun(service, ID, { directory: GONE })
+    const body = JSON.stringify({ _tag: "InvalidRequestError", message: "no context" })
+    service.failNext(
+      /\/diff$/,
+      new Response(body, { status: HTTP_BAD_REQUEST, headers: { "content-type": "application/json" } }),
+    )
+    const error = await failure(changes(ctx))
+    expect(error.code).toBe("invalid_argument")
+    expect(requestsTo(service, `/session/${ID}/message`)).toEqual([])
+  })
+
+  test("reads no messages for a diff that succeeds", async () => {
+    const { service, ctx } = runSetup()
+    boundRun(service, ID, { directory: GONE })
+    changed(service, {})
+    expect(await changes(ctx)).toMatchObject({ total: 1 })
+    expect(requestsTo(service, `/session/${ID}/message`)).toEqual([])
   })
 })
 
