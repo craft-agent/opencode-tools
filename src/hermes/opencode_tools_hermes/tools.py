@@ -12,7 +12,6 @@ from .approval import (
     REFUSAL_FAILED_TEXT,
     Guard,
     Refusal,
-    error_text,
     parse_pin,
     run_arguments,
 )
@@ -20,41 +19,15 @@ from .caller import CallerFlags, caller_flags
 from .caller_model import CallerModels
 from .context import PluginContext
 from .listing import READ_CLASS, ToolInfo
+from .output import error_result, failure_message, read_document
 from . import project
-from .runtime import CliError, Runtime, agent_cwd
-
-#: What the plugin allows a call beyond its own limit, in seconds, so the tool's answer arrives first.
-CALL_MARGIN_SECONDS = 30
+from .runtime import CALL_MARGIN_SECONDS, CliError, Runtime, agent_cwd
 
 #: The toolset name of a tool in ``hermes tools``: the package's toolset after this prefix.
 TOOLSET_PREFIX = f"{project.PLUGIN_NAME}-"
 
 #: The emoji each toolset is shown with.
 TOOLSET_EMOJI = project.TOOLSET_EMOJI
-
-
-def error_result(message: str) -> str:
-    """The JSON a failed call returns to the model."""
-    return json.dumps({"error": message})
-
-
-def _read_document(stdout: str) -> dict[str, Any] | None:
-    """The JSON object a command line wrote, or ``None`` when it wrote something else."""
-    try:
-        document = json.loads(stdout)
-    except json.JSONDecodeError:
-        return None
-    return document if isinstance(document, dict) else None
-
-
-def _failure(code: int, stdout: str, stderr: str) -> str:
-    """The error result of a command line that did not succeed: its ``<code>: <message>`` and details line, or its stderr."""
-    error = (_read_document(stdout) or {}).get("error")
-    message = error_text(error)
-    if message is not None:
-        return error_result(message)
-    detail = stderr.strip() or f"exit status {code}"
-    return error_result(f"{project.CLI_NAME} failed: {detail}")
 
 
 def call_timeout(wait_seconds: float) -> float:
@@ -105,10 +78,10 @@ def make_handler(
             return error_result(str(error))
         except Exception as error:  # a tool call must reach the model as a result, whatever went wrong
             return error_result(f"{tool_id} could not run: {error}")
-        document = _read_document(result.stdout)
+        document = read_document(result.stdout)
         if result.code == 0 and document is not None and "result" in document:
             return result.stdout.strip()
-        return _failure(result.code, result.stdout, result.stderr)
+        return error_result(failure_message(result.code, result.stdout, result.stderr))
 
     return handler
 
