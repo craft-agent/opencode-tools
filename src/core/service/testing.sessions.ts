@@ -10,6 +10,7 @@ import type {
   InvalidRequestError,
   JobInfo,
   JsonValue,
+  ModelInfo,
   PermissionRequest,
   SessionActive,
   SessionCreateInput,
@@ -29,11 +30,11 @@ import type {
   SessionUpdateInput,
   ExperimentalSessionInstructionsEntryListOutput,
 } from "@opencode/client"
-import { VARIANT_DEFAULT } from "../role"
 import { ANSWER_ROUTES } from "./testing.answers"
 import { CONTROL_ROUTES, JOB_ROUTES, type ControlContext } from "./testing.control"
 import { FORK_ROUTES } from "./testing.fork"
 import { blankSession, startTurn } from "./testing.lifecycle"
+import { defaultModels, failUnrouted, modelOf, switchModel } from "./testing.models"
 import { defaultMoveState, MOVE_ROUTES, type FakeMoveState } from "./testing.move"
 import { TURN_ROUTES, type StopSession } from "./testing.turns"
 
@@ -93,6 +94,8 @@ export type FakeSession = SessionInfo & {
 /** The part of `FakeServiceState` the session routes read and a test changes. */
 export type FakeSessionState = FakeMoveState & {
   sessions: FakeSession[]
+  /** The models `model.list` lists, and the only ones a turn runs on. */
+  models: ModelInfo[]
   /** The ids `session.active` lists. */
   active: string[]
   /** Whether a prompt makes its session active and busy. Default true. */
@@ -112,6 +115,7 @@ export function defaultSessionState(): FakeSessionState {
   return {
     ...defaultMoveState(),
     sessions: [],
+    models: defaultModels(),
     active: [],
     runsPrompts: true,
     entriesRefused: false,
@@ -164,10 +168,6 @@ function notFound(id: string): FakeReply {
     message: `Session not found: ${id}`,
   }
   return { status: HTTP_NOT_FOUND, body }
-}
-
-function modelOf(model: NonNullable<SessionCreateInput["model"]>): NonNullable<SessionInfo["model"]> {
-  return { id: model.id, providerID: model.providerID, variant: model.variant ?? VARIANT_DEFAULT }
 }
 
 /** Builds the routes of one fake service over its state; the ids it hands out descend. */
@@ -275,6 +275,7 @@ export function createSessionRouter(state: FakeSessionState, env: SessionEnviron
     if (state.runsPrompts && input.resume !== false && !state.active.includes(session.id)) {
       startTurn(state, session, env.clock.now)
       session.messages.push({ id, time: { created: env.clock.now }, type: "user", text: input.text })
+      failUnrouted(state, session, env.clock.now)
     } else {
       session.inbox.push(item)
     }
@@ -347,8 +348,7 @@ export function createSessionRouter(state: FakeSessionState, env: SessionEnviron
       "POST",
       /^\/api\/session\/([^/]+)\/model$/,
       withSession((session, { body }) => {
-        session.model = modelOf((body as { model: NonNullable<SessionCreateInput["model"]> }).model)
-        touch(session)
+        switchModel(session, (body as { model: NonNullable<SessionCreateInput["model"]> }).model, env.clock.now)
         return NO_CONTENT
       }),
     ],

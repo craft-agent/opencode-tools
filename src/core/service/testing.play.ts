@@ -25,6 +25,7 @@ import {
   nextMessageId,
   SUBAGENT_DESCRIPTION,
 } from "./testing.lifecycle"
+import { type ModelInput, switchModel } from "./testing.models"
 import { moveSession } from "./testing.move"
 import { fakeSession, type FakeSession, type FakeSessionState } from "./testing.sessions"
 
@@ -85,6 +86,21 @@ export function fakeStep(service: FakePlayer, sessionID: string): SessionMessage
 /** Moves the session to `directory` as the move route does, with the default `steer` delivery and no check that the directory exists: for a test that needs a session that was moved without a tool. */
 export function fakeMove(service: FakePlayer, sessionID: string, directory: string): void {
   moveSession(service, fakeSession(service, sessionID), directory)
+}
+
+/** Moves the session to another model as the model route does, at the clock: for a test that needs a session something other than a tool moved. */
+export function fakeSwitchModel(service: FakePlayer, sessionID: string, model: ModelInput): void {
+  switchModel(fakeSession(service, sessionID), model, service.clock.now)
+}
+
+/** Ends the session's turn as the service does when the provider refuses its request: an assistant message at the clock that holds the error and no text, then the turn's end as `failed` with the same error. */
+export function fakeProviderError(service: FakePlayer, sessionID: string, error: SessionStructuredError): void {
+  const session = fakeSession(service, sessionID)
+  const message = assistantOf(session, service.clock.now)
+  message.time.completed = service.clock.now
+  message.error = error
+  session.messages.push(message)
+  endTurn(service.state, session, service.clock.now, "failed", error)
 }
 
 /** Pauses the session on a permission request; returns it. */

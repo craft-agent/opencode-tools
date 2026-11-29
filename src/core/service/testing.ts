@@ -38,14 +38,17 @@ export {
   fakeEnd,
   fakeJob,
   fakeMove,
+  fakeProviderError,
   fakeQuestion,
   fakeQuestions,
   fakeReply,
   fakeRetry,
   fakeStep,
   fakeStop,
+  fakeSwitchModel,
   fakeToolAsk,
 } from "./testing.play"
+export { fakeModel } from "./testing.models"
 
 /** The endpoint the fake runtime's `discover` returns. */
 export const FAKE_ENDPOINT: ServiceEndpoint = {
@@ -74,7 +77,6 @@ export type FakeRepository = { vcs: VcsInfo; status: VcsFileStatus[] }
 export type FakeServiceState = FakeSessionState & {
   info: ServerInfo
   agents: AgentInfo[]
-  models: ModelInfo[]
   defaultModel: ModelInfo | null
   providers: ProviderInfo[]
   /** By directory; a directory not listed is not a repository: `vcs.get` has no provider or branch for it and `vcs.status` no files. */
@@ -134,36 +136,19 @@ function fakeAgent(id: string, mode: AgentInfo["mode"]): AgentInfo {
   }
 }
 
-function fakeModel(modelID: string, variants: string[] = []): ModelInfo {
-  return {
-    id: modelID,
-    modelID,
-    providerID: "acme",
-    name: `Acme ${modelID}`,
-    capabilities: { tools: true, input: ["text"], output: ["text"] },
-    variants: variants.map((id) => ({ id })),
-    time: { released: 0 },
-    cost: [],
-    status: "active",
-    enabled: true,
-    limit: { context: 100_000, output: 8_000 },
-  }
-}
-
 function defaultState(): FakeServiceState {
-  const models = [fakeModel("model-1"), fakeModel("model-2", ["low", "high"])]
+  const session = defaultSessionState()
   return {
     info: { version: MIN_SERVICE_VERSION, pid: 4242, urls: [FAKE_ENDPOINT.url], paths: { tmp: FAKE_TMP } },
     agents: [fakeAgent("plan", "primary"), fakeAgent("build", "primary"), fakeAgent("scout", "subagent")],
-    models,
-    defaultModel: models[0]!,
+    defaultModel: session.models[0]!,
     providers: [{ id: "acme", name: "Acme", activation: "enabled", package: "acme-sdk" }],
     repositories: {},
     missing: [],
     plugins: [fakePlugin("acme.one"), fakePlugin("acme.two")],
     coldReads: 2,
     vcsLagReads: 1,
-    ...defaultSessionState(),
+    ...session,
   }
 }
 
