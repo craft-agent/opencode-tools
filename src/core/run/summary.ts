@@ -43,7 +43,7 @@ export function runSummaryFields(after: string) {
 export async function summarizeRun(
   service: ServiceConnection,
   binding: Binding,
-  ctx: Pick<ToolContext, "signal">,
+  ctx: Pick<ToolContext, "signal" | "options">,
   observe: () => Promise<Observation>,
 ): Promise<RunSummary> {
   try {
@@ -52,7 +52,7 @@ export async function summarizeRun(
       service_started: _started,
       session: _session,
       ...run
-    } = await describeRun(service, "get", binding, await observe())
+    } = await describeRun(service, "get", binding, await observe(), ctx.options)
     return { run }
   } catch (error) {
     if (isAbortError(error) || ctx.signal?.aborted || !isToolError(error)) throw error
