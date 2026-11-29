@@ -1,6 +1,7 @@
 import { cut } from "../describe"
 import { ToolError } from "../errors"
 import { shown } from "../text"
+import { callerKeysOf, isCallersModel } from "./callers"
 import type { ServiceConnection } from "./connect"
 import { cleaned } from "./errors"
 import { idFits, listed } from "./listing"
@@ -65,6 +66,7 @@ export async function readModels(checked: CallOf<"models">, service: ServiceConn
       (needle === undefined || model.id.toLowerCase().includes(needle) || model.name.toLowerCase().includes(needle)),
   )
   const usable = matching.filter((model) => idFits(model.id) && idFits(model.providerID))
+  const callerKeys = callerKeysOf(checked.callerModels, models)
   let variantsCut = false
   const { kept, truncated } = listed(
     usable.map((model) => {
@@ -78,6 +80,7 @@ export async function readModels(checked: CallOf<"models">, service: ServiceConn
         status: cut(model.status, MAX_NAME),
         tools: model.capabilities.tools,
         variants,
+        ...(isCallersModel(model, models, callerKeys) && { callers_own: true }),
       }
     }),
   )

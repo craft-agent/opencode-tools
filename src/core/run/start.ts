@@ -4,7 +4,7 @@ import { modelText, type Policy } from "../role"
 import { runtimeOf } from "../runtime"
 import { withService, type ServiceConnection } from "../service/connect"
 import { loadLocation } from "../service/location"
-import { allowedProvidersOf } from "../service/options"
+import { allowedProvidersOf, callerModelsOf } from "../service/options"
 import type { SessionEntry } from "../service/reply"
 import type { ToolContext } from "../tool"
 import { bindingOf } from "./binding"
@@ -89,6 +89,7 @@ async function proceed(service: ServiceConnection, target: StartTarget, call: St
     name,
     role,
     allowedProviders: allowedProvidersOf(ctx.options),
+    callerModels: callerModelsOf(ctx.options),
     held,
     ...(named !== undefined && { named }),
   })

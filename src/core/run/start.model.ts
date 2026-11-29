@@ -2,8 +2,11 @@ import { ToolError } from "../errors"
 import { modelText, rolesOf, type Role } from "../role"
 import type { ServiceConnection } from "../service/connect"
 import { agentsOf, defaultModelOf, modelsOf, type ModelEntry } from "../service/reply"
+import { cleaned } from "../service/errors"
+import type { FindingCode } from "../service/schemas"
 import {
   modelRefOf,
+  refusedAsCallers,
   resolveRole,
   usableModel,
   type ModelRef,
@@ -30,6 +33,8 @@ export type StartRoleInput = {
   named?: ModelRef
   /** The `allowed_providers` setting. */
   allowedProviders: readonly string[]
+  /** The `caller_models` setting. */
+  callerModels: readonly string[]
   /** The session that is continued, or the one that is copied. */
   held?: HeldSession
 }
@@ -80,7 +85,7 @@ export async function resolveStartRole(
   directory: string,
   input: StartRoleInput,
 ): Promise<ResolvedStart> {
-  const { name, role, named, allowedProviders, held } = input
+  const { name, role, named, allowedProviders, callerModels, held } = input
   const location = { location: { directory } }
   const { client } = service
   const [agents, models, fallback] = await Promise.all([
@@ -98,6 +103,7 @@ export async function resolveStartRole(
     models: listed,
     fallback: defaultModelOf(fallback),
     allowedProviders,
+    callerModels,
   }
   const resolved = resolveRole({
     ...against,
@@ -111,6 +117,15 @@ export async function resolveStartRole(
     })
   }
   const kept = keptModel(held, model, source, listed)
+  if (kept !== undefined && refusedAsCallers(against, kept)) {
+    throw new ToolError(
+      "invalid_argument",
+      cleaned(
+        `The session is on ${modelText({ ...kept, variant: undefined })}, which something other than these tools moved it to and which is a model the caller of this run answers with; name another model with the model argument, or the role needs caller_model: allow.`,
+      ),
+      { details: { findings: ["callers_model" satisfies FindingCode] } },
+    )
+  }
   return {
     agent: role.agent,
     model: kept ?? model,

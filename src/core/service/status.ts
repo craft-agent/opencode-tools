@@ -18,5 +18,6 @@ export async function readStatus(checked: CallOf<"status">, service: ServiceConn
     version: cut(service.version, MAX_NAME),
     roles,
     allowed_providers: [...checked.allowedProviders],
+    caller_models: [...checked.callerModels],
   }
 }

@@ -8,7 +8,7 @@ import { withService, type ServiceConnection } from "./connect"
 import { directoryOf } from "./directory"
 import { loadLocation } from "./location"
 import { readModels, readProviders } from "./models"
-import { allowedProvidersOf } from "./options"
+import { allowedProvidersOf, callerModelsOf } from "./options"
 import { configuredRole, readReady } from "./ready"
 import { modelRefOf } from "./resolve"
 import {
@@ -30,7 +30,12 @@ async function checkBeforeConnecting(args: ServiceReadInput, ctx: ToolContext): 
   refuseForeignArguments(args)
   switch (args.method) {
     case "status":
-      return { method: "status", roles: rolesOf(ctx.options), allowedProviders: allowedProvidersOf(ctx.options) }
+      return {
+        method: "status",
+        roles: rolesOf(ctx.options),
+        allowedProviders: allowedProvidersOf(ctx.options),
+        callerModels: callerModelsOf(ctx.options),
+      }
     case "agents":
     case "providers":
       return { method: args.method, directory: await directoryOf(args, ctx) }
@@ -42,6 +47,7 @@ async function checkBeforeConnecting(args: ServiceReadInput, ctx: ToolContext): 
         provider: args.provider,
         match: args.match,
         allowedProviders: allowedProvidersOf(ctx.options),
+        callerModels: callerModelsOf(ctx.options),
       }
     }
     case "ready": {
@@ -54,7 +60,14 @@ async function checkBeforeConnecting(args: ServiceReadInput, ctx: ToolContext): 
           "Argument model must be written <provider>/<model> or <provider>/<model>#<variant>.",
         )
       }
-      return { method: "ready", directory, role, named, allowedProviders: allowedProvidersOf(ctx.options) }
+      return {
+        method: "ready",
+        directory,
+        role,
+        named,
+        allowedProviders: allowedProvidersOf(ctx.options),
+        callerModels: callerModelsOf(ctx.options),
+      }
     }
   }
 }
@@ -80,13 +93,13 @@ export const opencodeServiceRead = defineTool({
   title: "Read the OpenCode service",
   description:
     "Read what the person's OpenCode service offers. " +
-    "`method` `status` reads the service's version, the roles a run can start under as they are configured, and `allowed_providers`, the providers a start can name a model of. " +
+    "`method` `status` reads the service's version, the roles a run can start under as they are configured, and `allowed_providers`, the providers a start can name a model of, and `caller_models`, the models the caller answers with as the settings name them: a run is refused on one of them unless its role's `caller_model` is `allow`, and with none known nothing is refused. " +
     "A role has its agent, its policy (`read-only` or `write`), its model (null: the agent's own model, else the service's default), its `alternate`, the model to name when the first is refused for a limit, and `caller_model`, whether it may run on the model its caller answers with. " +
     "`agents` lists the agents of `directory`, subagents and hidden ones included. " +
     "`providers` lists the providers the service can use there and how many models each has. " +
-    "`models` lists the models of one `provider`, each with its variants and whether it can call tools; without `provider` it lists the models a start can name, which are those of the allowed providers that can call tools. `match` keeps those whose id or name contains it. " +
+    "`models` lists the models of one `provider`, each with its variants and whether it can call tools; without `provider` it lists the models a start can name, which are those of the allowed providers that can call tools. A model the caller answers with is marked `callers_own`. `match` keeps those whose id or name contains it. " +
     "A model is written `<provider>/<model>`, with `#<variant>` for a variant. " +
-    "`ready` checks a `role` against `directory`: that the directory is in a Git repository, that the role's agent is a primary agent there and that a model resolves and can call tools; with `model`, it checks the model a start would name instead of the role's own; " +
+    "`ready` checks a `role` against `directory`: that the directory is in a Git repository, that the role's agent is a primary agent there and that a model resolves and can call tools and is not the caller's own; with `model`, it checks the model a start would name instead of the role's own; " +
     "`ready` is true and `findings` empty when nothing is wrong, else `findings` says what is. " +
     "`directory` is an absolute path and defaults to the call's working directory. " +
     `A list holds at most ${MAX_LISTED} entries and keeps to a size: \`total\` counts them all and \`truncated\` says when some were left out. ` +

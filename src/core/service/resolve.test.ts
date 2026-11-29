@@ -31,6 +31,7 @@ const resolve = (input: Partial<ResolveInput> = {}) =>
     models: [model()],
     fallback,
     allowedProviders: [],
+    callerModels: [],
     ...input,
   })
 const codes = (resolved: { findings: { code: string }[] }) => resolved.findings.map((finding) => finding.code)
@@ -303,6 +304,103 @@ describe("resolveRole: the order of findings", () => {
       named: { providerID: "globex", id: "m1" },
     })
     expect(codes(resolved)).toEqual(["agent_not_primary", "agent_hidden", "provider_not_allowed"])
+  })
+})
+
+describe("resolveRole: the caller's own model", () => {
+  const callers = { callerModels: ["acme/m1"] }
+  const message = (whose: string) =>
+    `${whose} model acme/m1 is a model the caller of this run answers with, so the caller would check its own work; name another model with the model argument, or the role needs caller_model: allow.`
+
+  test("is refused as a named model, with no model", () => {
+    const resolved = resolve({ ...callers, named: { providerID: "acme", id: "m1" }, allowedProviders: ["acme"] })
+    expect(resolved.findings).toEqual([{ code: "callers_model", message: message("The named") }])
+    expect(resolved.model).toBeUndefined()
+    expect(resolved.source).toBeUndefined()
+  })
+
+  test("is refused as the role's", () => {
+    const resolved = resolve({ ...callers, role: { ...role, model: "acme/m1#low" } })
+    expect(resolved.findings).toEqual([{ code: "callers_model", message: message("Role plan's") }])
+    expect(resolved.model).toBeUndefined()
+    expect(resolved.source).toBeUndefined()
+  })
+
+  test("is refused as the agent's own", () => {
+    const resolved = resolve({ ...callers, agents: [agent({ model: { providerID: "acme", id: "m1" } })] })
+    expect(resolved.findings).toEqual([{ code: "callers_model", message: message("Role plan's agent's own") }])
+  })
+
+  test("is refused as the service's default", () => {
+    const resolved = resolve({ ...callers, fallback: { providerID: "acme", id: "m1" } })
+    expect(resolved.findings).toEqual([{ code: "callers_model", message: message("The service's default") }])
+  })
+
+  test("is let through when the role allows it", () => {
+    const resolved = resolve({ ...callers, role: { ...role, model: "acme/m1", allowsCallerModel: true } })
+    expect(resolved.findings).toEqual([])
+    expect(resolved.source).toBe("role")
+  })
+
+  test("is let through when no caller model is known", () => {
+    expect(resolve({ role: { ...role, model: "acme/m1" } }).findings).toEqual([])
+  })
+
+  test("is not found in another model", () => {
+    const resolved = resolve({ callerModels: ["acme/m2"], role: { ...role, model: "acme/m1" } })
+    expect(resolved.findings).toEqual([])
+  })
+
+  test("a choice that is the caller's own is dropped, with no finding, and the role's own applies", () => {
+    const other = model({ id: "m2" })
+    const resolved = resolve({
+      ...callers,
+      models: [model(), other],
+      choice: { providerID: "acme", id: "m1" },
+      allowedProviders: ["acme"],
+      role: { ...role, model: "acme/m2" },
+    })
+    expect(resolved.findings).toEqual([])
+    expect(resolved.dropped).toEqual({ providerID: "acme", id: "m1" })
+    expect(resolved.model).toEqual({ providerID: "acme", id: "m2" })
+    expect(resolved.source).toBe("role")
+  })
+
+  test("a dropped choice is followed by the finding when the role's own is the caller's too", () => {
+    const resolved = resolve({
+      ...callers,
+      choice: { providerID: "acme", id: "m1" },
+      allowedProviders: ["acme"],
+      role: { ...role, model: "acme/m1" },
+    })
+    expect(codes(resolved)).toEqual(["callers_model"])
+    expect(resolved.dropped).toEqual({ providerID: "acme", id: "m1" })
+    expect(resolved.model).toBeUndefined()
+  })
+
+  test("a model the service does not list is unavailable, not the caller's", () => {
+    const resolved = resolve({ callerModels: ["acme/gone"], role: { ...role, model: "acme/gone" } })
+    expect(codes(resolved)).toEqual(["model_unavailable"])
+  })
+
+  test("a variant the model lacks is found before the caller's", () => {
+    const resolved = resolve({ ...callers, role: { ...role, model: "acme/m1#max" } })
+    expect(codes(resolved)).toEqual(["variant_unavailable"])
+  })
+
+  test("a model that cannot call tools is found before the caller's", () => {
+    const tiny = model({ id: "tiny", capabilities: { tools: false } })
+    const resolved = resolve({ callerModels: ["tiny"], models: [tiny], role: { ...role, model: "acme/tiny" } })
+    expect(codes(resolved)).toEqual(["model_no_tools"])
+  })
+
+  test("the agent's findings come first", () => {
+    const resolved = resolve({
+      ...callers,
+      agents: [agent({ mode: "subagent" })],
+      role: { ...role, model: "acme/m1" },
+    })
+    expect(codes(resolved)).toEqual(["agent_not_primary", "callers_model"])
   })
 })
 

@@ -48,6 +48,7 @@ function descriptionOf(policy: Policy): string {
     "Naming the model the role runs on without a choice takes the choice away, so the role follows the settings again. " +
     "Left out, the role's choice on the session applies, else the role's model, else the agent's own, else the service's default: `model_from` says which. " +
     "A session that something else moved to another model since these tools last set one stays on it (`model_from` `moved`), unless `model` is given or the role resolves to another model. " +
+    "A run is refused on a model its caller answers with (finding `callers_model`), however the model was resolved, unless the role's `caller_model` is `allow`: name another `model`. " +
     (policy === "write"
       ? "The run may edit files inside its worktree, and starts only while no other session is running there. "
       : "The run has no edit tools and is denied the git commands that write; it keeps its shell. ") +

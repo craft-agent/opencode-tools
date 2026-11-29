@@ -1,5 +1,6 @@
 import { VARIANT_DEFAULT, modelText, parseModel, type Role } from "../role"
 import { shown } from "../text"
+import { callerKeysOf, isCallersModel } from "./callers"
 import { cleaned } from "./errors"
 import type { AgentEntry, ModelEntry, ModelId } from "./reply"
 import { MAX_VARIANTS, type FindingCode } from "./schemas"
@@ -24,6 +25,8 @@ export type ResolveInput = {
   choice?: ModelRef
   /** The `allowed_providers` setting. */
   allowedProviders: readonly string[]
+  /** The `caller_models` setting. */
+  callerModels: readonly string[]
 }
 /** A role as a loaded directory resolves it. */
 export type ResolvedRole = {
@@ -119,6 +122,24 @@ export function usableModel(models: readonly ModelEntry[], ref: ModelRef): boole
   return entry !== undefined && entry.capabilities.tools && variantFindings(ref, entry).length === 0
 }
 
+/** Whether a run under the role is refused on the model: the caller answers with it, and the role does not allow it. */
+export function refusedAsCallers(input: Pick<ResolveInput, "role" | "models" | "callerModels">, ref: ModelId): boolean {
+  const { role, models, callerModels } = input
+  if (role.allowsCallerModel === true || callerModels.length === 0) return false
+  return isCallersModel(ref, models, callerKeysOf(callerModels, models))
+}
+
+/** The candidate, which passed every other check, as a resolution: refused when it is a model the caller answers with, and the role does not allow it. */
+function checkedCaller(input: ResolveInput, candidate: Candidate): Resolution {
+  const { name } = input
+  const { ref, source } = candidate
+  if (!refusedAsCallers(input, ref)) return { model: ref, source, findings: [] }
+  return refusal(
+    "callers_model",
+    `${WHOSE[source](name)} model ${cleaned(modelText({ ...ref, variant: undefined }))} is a model the caller of this run answers with, so the caller would check its own work; name another model with the model argument, or the role needs caller_model: allow.`,
+  )
+}
+
 /** The candidate checked: a model a caller names or chose must be one it may name; any must be one the service lists, where that can be told, and must be able to call tools. */
 function checkedModel(input: ResolveInput, candidate: Candidate): Resolution {
   const { name, models } = input
@@ -137,12 +158,14 @@ function checkedModel(input: ResolveInput, candidate: Candidate): Resolution {
         `${subject} is not a model the service can use here; method models lists a provider's.`,
       )
     }
-    return { model: ref, source, findings: [] }
+    return checkedCaller(input, candidate)
   }
   if (!entry.capabilities.tools) {
     return refusal("model_no_tools", `${WHOSE[source](name)} model ${written} cannot call tools, which a run needs.`)
   }
-  return { model: ref, source, findings: source === "default" ? [] : variantFindings(ref, entry) }
+  const variantRefused = source === "default" ? [] : variantFindings(ref, entry)
+  if (variantRefused.length > 0) return { model: ref, source, findings: variantRefused }
+  return checkedCaller(input, candidate)
 }
 
 /**

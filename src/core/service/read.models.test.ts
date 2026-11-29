@@ -206,6 +206,43 @@ describe("models", () => {
     })
   })
 
+  describe("the caller's own models", () => {
+    const own = {
+      providers: PROVIDERS,
+      models: [
+        modelLike("model-1"),
+        modelLike("model-2"),
+        modelLike("model-2-fast", { modelID: "model-2" }),
+        modelLike("model-2", { providerID: "globex" }),
+      ],
+    }
+    const withCaller = (callerModels: string[]) => ({
+      state: own,
+      ctx: { options: { allowed_providers: ["acme", "globex"], caller_models: callerModels } as ToolOptions },
+    })
+    const marked = (result: Awaited<ReturnType<typeof read>>) =>
+      result.models!.filter((model) => model.callers_own === true).map((model) => `${model.provider}/${model.id}`)
+
+    test("are marked in both forms of the listing, a speed tier with the model it is", async () => {
+      const { ctx } = setup(withCaller(["model-2-fast"]))
+      const expected = ["acme/model-2", "acme/model-2-fast", "globex/model-2"]
+      expect(marked(await read({ method: "models", provider: "acme" }, ctx))).toEqual(expected.slice(0, 2))
+      expect(marked(await read({ method: "models" }, ctx))).toEqual(expected)
+    })
+
+    test("a model named with its provider marks the same model of another provider, and not a different one", async () => {
+      const { ctx } = setup(withCaller(["acme/model-1"]))
+      expect(marked(await read({ method: "models" }, ctx))).toEqual(["acme/model-1"])
+    })
+
+    test("with no caller model known, nothing is marked and the field is absent", async () => {
+      const { ctx } = setup(withCaller([]))
+      const result = await read({ method: "models" }, ctx)
+      expect(result.models).toHaveLength(4)
+      expect(result.models!.every((model) => !("callers_own" in model))).toBe(true)
+    })
+  })
+
   test("keeps the first 100 and counts the matches", async () => {
     const many = Array.from({ length: MAX_LISTED + 1 }, (_, index) => modelLike(`m${index}`))
     const { ctx } = setup({ state: { providers: PROVIDERS, models: many } })

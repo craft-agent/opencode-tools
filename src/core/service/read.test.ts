@@ -39,6 +39,7 @@ describe("status", () => {
         { name: "build", agent: "build", policy: "write", model: null, alternate: null, caller_model: "refuse" },
       ],
       allowed_providers: [],
+      caller_models: [],
     })
     expect(service.requests.map((request) => request.path)).toEqual(["/api/info"])
   })
@@ -80,6 +81,13 @@ describe("status", () => {
       },
     ])
     expect(result.allowed_providers).toEqual(["acme", "globex"])
+  })
+
+  test("reads the models the caller answers with, trimmed and without duplicates", async () => {
+    const { ctx } = setup({
+      ctx: { options: { caller_models: [" acme/model-2 ", "model-1", "acme/model-2"] } as ToolOptions },
+    })
+    expect((await read({ method: "status" }, ctx)).caller_models).toEqual(["acme/model-2", "model-1"])
   })
 
   test("works from the directory the tools are installed in", async () => {

@@ -38,6 +38,7 @@ export const FINDING_CODES = [
   "model_unavailable",
   "model_no_tools",
   "variant_unavailable",
+  "callers_model",
   "no_model",
 ] as const
 
@@ -129,6 +130,12 @@ const modelSchema = z.object({
   status: z.string().describe("`active`, `beta`, `alpha` or `deprecated`."),
   tools: z.boolean().describe("False for a model that cannot call tools: no run starts on it."),
   variants: z.array(z.string()).describe(`The ids of the model's variants, at most ${MAX_VARIANTS}.`),
+  callers_own: z
+    .boolean()
+    .optional()
+    .describe(
+      "Present and true for a model the caller answers with: a run is refused on it unless its role allows it.",
+    ),
 })
 
 const findingSchema = z.object({
@@ -149,6 +156,12 @@ export const serviceReadOutput = z.object({
     .optional()
     .describe(
       "Methods `status` and `models`: the providers a caller may name a model of, as the `allowed_providers` setting holds them; empty when a caller can name none.",
+    ),
+  caller_models: z
+    .array(z.string())
+    .optional()
+    .describe(
+      "Method `status`: the models the caller answers with, as the `caller_models` setting names them; a run is refused on one of them unless its role's `caller_model` is `allow`. Empty when none is known: nothing is refused then.",
     ),
   directory: z
     .string()
@@ -197,7 +210,7 @@ export type ServiceReadOutput = z.infer<typeof serviceReadOutput>
  * resolved: nothing about it can be refused once the service is connected.
  */
 export type CheckedCall =
-  | { method: "status"; roles: Roles; allowedProviders: readonly string[] }
+  | { method: "status"; roles: Roles; allowedProviders: readonly string[]; callerModels: readonly string[] }
   | { method: "agents"; directory: string }
   | { method: "providers"; directory: string }
   | {
@@ -206,6 +219,7 @@ export type CheckedCall =
       provider?: string
       match?: string
       allowedProviders: readonly string[]
+      callerModels: readonly string[]
     }
   | {
       method: "ready"
@@ -213,6 +227,7 @@ export type CheckedCall =
       role: { name: string; role: Role }
       named?: ModelRef
       allowedProviders: readonly string[]
+      callerModels: readonly string[]
     }
 
 /** The checked call of one method. */
