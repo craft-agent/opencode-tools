@@ -1006,7 +1006,9 @@ person.
   with the model it then accepts the work with. The model compared is the
   one the turn would run on, however it was resolved, one the session was
   moved to included. It is a finding like the others, of the start and of
-  `ready`.
+  `ready`. A choice that has become the caller's own is dropped as one
+  that no longer passes, and the role's own model is looked at in its
+  place.
 - **Two names are the same model** when they are equal once the provider is
   dropped (what precedes the last `/`), the letters are lowered and a dated
   snapshot's suffix is taken off, or when the service lists one as another
