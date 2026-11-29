@@ -20,12 +20,22 @@ const historyRow = sessionRow.extend({
 const cursor = z.looseObject({ cursor: z.looseObject({ next: z.string().nullish() }) })
 
 const row = z.looseObject({ type: z.string() })
+const modelRef = z.looseObject({ id: z.string().min(1), providerID: z.string().min(1), variant: z.string().optional() })
 const assistantRow = z.looseObject({
   time: z.looseObject({ created: z.number(), completed: z.number().optional() }),
   agent: z.string(),
-  model: z.looseObject({ id: z.string().min(1), providerID: z.string().min(1), variant: z.string().optional() }),
+  model: modelRef,
   tokens: tokens.optional(),
   cost: amount.optional(),
+})
+
+const statisticsRow = z.looseObject({
+  sessions: amount,
+  subagents: amount,
+  steps: amount,
+  tokens,
+  cost: amount,
+  models: z.array(z.looseObject({ model: modelRef, steps: amount, tokens, cost: amount })),
 })
 
 /** Token counts as a result gives them: five parts that do not overlap. */
@@ -54,6 +64,19 @@ export type UsageMessage = {
   cost?: number
 }
 
+/** What the service's statistics add up for a range or for one model: the assistant messages (steps), their tokens and the cost the service wrote. */
+export type UsageSums = { steps: number; tokens: TokenCounts; cost: number }
+
+/** What the service's statistics say of a range, and nothing else of its reply. */
+export type Statistics = UsageSums & {
+  /** The top-level sessions that had a user or an assistant message in the range. */
+  sessions: number
+  /** The same for the sessions with a parent. */
+  subagents: number
+  /** The same sums by model and variant, a model once for each variant it ran as. */
+  models: (UsageSums & { model: UsageMessage["model"] })[]
+}
+
 function countsOf(value: z.output<typeof tokens>): TokenCounts {
   return {
     input: value.input,
@@ -78,17 +101,21 @@ function nextOf(page: z.output<typeof cursor>): { next?: string } {
   return next ? { next } : {}
 }
 
+function modelOf(model: z.output<typeof modelRef>): UsageMessage["model"] {
+  return {
+    providerID: model.providerID,
+    id: model.id,
+    ...(model.variant !== undefined && { variant: model.variant }),
+  }
+}
+
 function usageOf(value: z.output<typeof assistantRow>): UsageMessage {
-  const { model, tokens: counts, cost } = value
+  const { tokens: counts, cost } = value
   return {
     created: value.time.created,
     ...(value.time.completed !== undefined && { completed: value.time.completed }),
     agent: value.agent,
-    model: {
-      providerID: model.providerID,
-      id: model.id,
-      ...(model.variant !== undefined && { variant: model.variant }),
-    },
+    model: modelOf(value.model),
     ...(counts !== undefined && { tokens: countsOf(counts) }),
     ...(cost !== undefined && { cost }),
   }
@@ -112,4 +139,22 @@ export function usagePageOf(reply: unknown): { messages: UsageMessage[]; count: 
     .filter((item) => item.type === "assistant")
     .map((item) => usageOf(read(assistantRow, item)))
   return { messages, count: page.data.length, ...nextOf(page) }
+}
+
+/** The reply of the experimental statistics route: the fields the usage read uses; a count or an amount that is not a number or is negative is `upstream_error`. */
+export function statisticsOf(reply: unknown): Statistics {
+  const value = read(statisticsRow, reply)
+  return {
+    sessions: value.sessions,
+    subagents: value.subagents,
+    steps: value.steps,
+    tokens: countsOf(value.tokens),
+    cost: value.cost,
+    models: value.models.map((entry) => ({
+      model: modelOf(entry.model),
+      steps: entry.steps,
+      tokens: countsOf(entry.tokens),
+      cost: entry.cost,
+    })),
+  }
 }

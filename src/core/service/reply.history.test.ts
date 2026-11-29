@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test"
 import { ToolError } from "../errors"
 import { UNREADABLE_REPLY } from "./errors"
 import { sessionOf } from "./reply"
-import { historyPageOf, historySessionOf, usagePageOf } from "./reply.history"
+import { historyPageOf, historySessionOf, statisticsOf, usagePageOf } from "./reply.history"
 
 function unreadable(read: () => unknown): void {
   try {
@@ -142,5 +142,67 @@ describe("usagePageOf", () => {
     unreadable(() => usagePageOf({ data: [{ ...assistant, tokens: { ...counts, input: -1 } }], cursor: {} }))
     unreadable(() => usagePageOf({ data: [{ ...assistant, cost: -1 }], cursor: {} }))
     unreadable(() => usagePageOf({ data: [{ id: "x" }], cursor: {} }))
+  })
+})
+
+describe("statisticsOf", () => {
+  const statistics = {
+    range: { from: 1, to: 2 },
+    sessions: 3,
+    subagents: 1,
+    prompts: 4,
+    steps: 5,
+    tokens: counts,
+    cost: 0.5,
+    tools: { mode: "none" },
+    activeDays: 1,
+    streak: 1,
+    activity: [{ date: "2026-03-01", steps: 5 }],
+    models: [
+      { model: { ...model, variant: "high" }, steps: 2, tokens: counts, cost: 0.2 },
+      { model, steps: 3, tokens: { ...counts, input: 0 }, cost: 0.3 },
+    ],
+  }
+
+  test("reads the counts, the sums and the sums by model, and nothing else of the reply", () => {
+    expect(statisticsOf(statistics)).toEqual({
+      sessions: 3,
+      subagents: 1,
+      steps: 5,
+      tokens: flat,
+      cost: 0.5,
+      models: [
+        { model: { ...model, variant: "high" }, steps: 2, tokens: flat, cost: 0.2 },
+        { model, steps: 3, tokens: { ...flat, input: 0 }, cost: 0.3 },
+      ],
+    })
+  })
+
+  test("reads a range with no model", () => {
+    expect(statisticsOf({ ...statistics, models: [] }).models).toEqual([])
+  })
+
+  test("refuses a reply without a field it uses, or with a count or an amount that is not usable", () => {
+    const { models: _models, ...noModels } = statistics
+    const { subagents: _subagents, ...noSubagents } = statistics
+    const [first] = statistics.models
+    const bad: unknown[] = [
+      undefined,
+      {},
+      noModels,
+      noSubagents,
+      { ...statistics, sessions: -1 },
+      { ...statistics, subagents: "1" },
+      { ...statistics, steps: Number.NaN },
+      { ...statistics, cost: -0.5 },
+      { ...statistics, tokens: { ...counts, output: -2 } },
+      { ...statistics, tokens: { ...counts, cache: { read: 1 } } },
+      { ...statistics, models: [{ ...first, steps: -1 }] },
+      { ...statistics, models: [{ ...first, cost: "0" }] },
+      { ...statistics, models: [{ ...first, tokens: { ...counts, input: -1 } }] },
+      { ...statistics, models: [{ ...first, model: { id: "model-1" } }] },
+      { ...statistics, models: [{ ...first, model: { ...model, id: "" } }] },
+    ]
+    for (const reply of bad) unreadable(() => statisticsOf(reply))
   })
 })
