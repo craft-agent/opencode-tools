@@ -82,6 +82,22 @@ describe("messagesOf", () => {
     ])
   })
 
+  test("reads a location-switched message by its directory and the directory before it", () => {
+    const rows = [
+      {
+        type: "location-switched",
+        time,
+        location: { directory: "/to", extra: 1 },
+        previous: { location: { directory: "/from" } },
+      },
+      { type: "location-switched", time, location: { directory: "/to" } },
+    ]
+    expect(messagesOf(page(...rows))).toEqual([
+      { type: "location-switched", created: 5, directory: "/to", previousDirectory: "/from" },
+      { type: "location-switched", created: 5, directory: "/to" },
+    ])
+  })
+
   test("reads any other message by its type and time alone", () => {
     expect(messagesOf(page({ type: "shell", time, command: "ls" }, { type: "something-new", time }))).toEqual([
       { type: "shell", created: 5 },
@@ -106,6 +122,9 @@ describe("messagesOf", () => {
       page({ type: "assistant", time, agent: "a", content: [], error: { type: "t" } }),
       page({ type: "idle", time }),
       page({ type: "idle", time, outcome: "done" }),
+      page({ type: "location-switched", time }),
+      page({ type: "location-switched", time, location: {} }),
+      page({ type: "location-switched", time, location: { directory: "/to" }, previous: {} }),
     ]
     for (const reply of bad) unreadable(() => messagesOf(reply))
   })

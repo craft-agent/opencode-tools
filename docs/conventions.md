@@ -735,7 +735,7 @@ The settings, messages, README, skills and code use one vocabulary:
   | `run`         | starting, following, steering, stopping and copying a run           | `opencode_run_read`, `opencode_run_start`, `opencode_run_start_write`, `opencode_run_steer`, `opencode_run_interrupt`, `opencode_run_fork` |
   | `request`     | what a run is paused on, and answering it                           | `opencode_request_read`, `opencode_request_reply`                                                                                          |
   | `instruction` | the instruction entries a session keeps across turns                | `opencode_instruction_read`, `opencode_instruction_set`, `opencode_instruction_remove`                                                     |
-  | `worktree`    | a worktree of its own for a write run                               | named with the domain's first tool                                                                                                         |
+  | `worktree`    | a worktree of its own for a write run                               | `opencode_worktree_enter`, `opencode_worktree_leave`                                                                                       |
   | `history`     | sessions and token usage over a period                              | `opencode_history_read`                                                                                                                    |
 
 - **On by default: `service`, `run` and `request`**, what commissioning a run
@@ -764,6 +764,8 @@ The settings, messages, README, skills and code use one vocabulary:
 | Interrupting a turn                      | overwrite | the turn's work in flight is lost; interrupting twice is the same as once |
 | Answering a request                      | overwrite | an approval lets a command run that may not be undone                     |
 | Setting or removing an instruction entry | overwrite | replaces or removes what the session was told                             |
+| Entering a worktree                      | add       | adds a worktree and a branch; the checkout the session leaves stays as is |
+| Leaving a worktree                       | overwrite | removes the worktree, its ignored files included, and a landed branch     |
 
 - **`read_only` leaves no run to start.** Starting a run creates a session
   and spends a model's usage, so it is a write whatever the run's own policy;
@@ -839,8 +841,10 @@ The settings, messages, README, skills and code use one vocabulary:
 - **The session metadata key is `opencode-tools`**, the package's name, so it
   cannot collide with another plugin's key and says whose it is. It holds `v`
   (1), `caller`, `role`, `repository` and `branch`, and `starting` while a
-  start sets the session up: the time and a token of that call. A domain that
-  binds more adds its fields here first. A session's other metadata is kept:
+  start sets the session up: the time and a token of that call. `moved` is
+  the idle time the session had when the tools last moved it, which tells a
+  read where to look (see "A worktree of its own"). A domain that binds more
+  adds its fields here first. A session's other metadata is kept:
   the service replaces metadata as a whole, so a tool writes back what it
   read with its own key changed.
 - **An instruction entry the package owns is `opencode-tools.<name>`.**
@@ -953,8 +957,9 @@ ruleset. Every agent's rules start by allowing everything.
   for scratch files, and a read-only run's `read_roots`.
 - **Every run is denied**: reading secret files, editing a repository's or
   the person's git configuration and hooks, pushing from a shell, publishing
-  a package, discarding work by force, the package's own tools, and moving
-  its own session. These come last, so nothing reopens them.
+  a package, discarding work by force, the package's own tools, moving its
+  own session, and making or removing a worktree. These come last, so
+  nothing reopens them.
 - **A git command that names another repository or sets configuration on its
   command line is denied** (`-C`, `--git-dir`, `--work-tree`, `-c`). The
   first three act outside the worktree the run is bound to, and the last is
@@ -964,6 +969,10 @@ ruleset. Every agent's rules start by allowing everything.
   that and asks no permission for it; a rule that denies the tool for every
   resource hides it from the model. A session that left its worktree would
   no longer be the one its binding and its ruleset describe.
+- **A run makes and removes no worktree**: `git worktree add`, `remove`,
+  `move` and `prune` are denied, and so are OpenCode's own tools that create
+  and remove one. A worktree a run made would hold work no binding names,
+  and one it removed could be the one it runs in. Listing them stays.
 - **A command the service cannot parse is refused** once any shell command
   is denied, with the reason. That is the service's own rule, and the safe
   side.
@@ -1132,6 +1141,81 @@ wakes that session, also one that was interrupted.
   the role given, so a session that planned can be built on twice. A start
   that fails after the copy removes it.
 
+### A worktree of its own
+
+The service moves a session to any directory that exists, and checks nothing
+else of it. A move is an item of the session's inbox: an idle session is
+woken and has moved when the call returns, a running one moves at its next
+step. The wake runs an empty turn, which the history keeps, and takes up
+whatever else waits in the inbox. The service's own worktree routes make a
+worktree with no branch, behave as a plugin's strategy says where one is
+installed, and run a project's start command inside the request.
+
+- **The tools make and remove a worktree themselves**, with git through the
+  runner. The service's routes would make the same call do different things
+  in different setups, and a start command that outlasts the request would
+  leave a worktree nobody knows the state of.
+- **A worktree is `<worktree_root>/<repository>/<branch>`**, the branch with
+  every `/` as `-`. The repository is named after the last part of
+  `origin`'s URL, else after the main checkout's folder. `worktree_root` is
+  a `path`: `opencode-tools/worktrees` under `XDG_DATA_HOME`, else under
+  `~/.local/share`. A person who keeps worktrees elsewhere names that place,
+  and the tools remove a worktree only under it.
+- **A new branch starts at `origin`'s default branch after a fetch**, or at
+  the commit the session's checkout is on when the call says `head`. A fetch
+  that fails is a warning: the branch starts where the last fetch left the
+  default branch. A default that cannot be told is refused, naming `head`.
+- **The tools check the destination, since the service does not**: they make
+  it, and send its real path. A symlinked spelling is kept as given by the
+  service, which then files the session outside its project.
+- **A session with anything unread in its inbox is not moved**, nor one that
+  is running, paused, or whose newest turn has no end written: one that
+  stopped without its end, and for half a minute one that has only just
+  begun or stopped. The move's wake would start a turn nobody set up, in the
+  worktree, on the brief or the report that waited.
+- **The service has loaded the destination before the move is sent.** A
+  move into a directory it has not loaded takes as long as loading it, which
+  can be most of what a request is given.
+- **A moved session is read back before its binding is written**: at the
+  destination and idle again. The binding then names the new branch, and the
+  idle time the move left (`moved`).
+- **Entering marks the session as a start does**, and looks again before it
+  moves it. Where another call has marked the session since, the enter gives
+  way and removes what it made. A start that marks it after that look finds
+  the session in another directory when it reads it back, and sends nothing.
+- **A failure leaves no worktree, no branch and no moved session.** A move
+  whose call failed may have landed, so the session is read, and moved back
+  where it is at the destination. What the call made is removed, by force:
+  it holds nothing else. Where the session cannot be brought back, the
+  worktree and the branch stay: files are not removed under a session, and
+  leaving removes them later. The call fails with its first error and names
+  what it could not undo.
+- **Leaving checks everything before it moves anything**: that no session
+  runs in the worktree, whoever it belongs to; that none it moves has
+  something unread; and that the worktree holds no modified, staged or
+  untracked file and no commit that no branch or tag holds.
+- **Leaving moves the caller's sessions only.** Another caller's and a
+  person's own stay, and are counted: the service still reads a session
+  whose directory is gone, and its owner can move it. A worktree with more
+  sessions than a leave reads is refused, since it would be removed from
+  under sessions the call never saw.
+- **A removal is never forced.** Where git refuses and the worktree is still
+  there, the sessions are moved back, so the call can be made again.
+- **A branch is deleted once it has landed**: its tip is an ancestor of
+  `origin`'s default branch after a fetch, and it is deleted only while it
+  still points at that tip. Ancestry is what git itself can prove; a branch
+  merged by squashing is kept, as is one with no remote to ask. A branch
+  that is kept comes back with the reason.
+- **Git runs with hooks off and with `PATH`, `HOME` and, for a fetch,
+  `SSH_AUTH_SOCK`.** A hook that fails makes a command fail whose work was
+  done, and a repository's hooks are not the caller's to run with a
+  harness's variables.
+- **`changes` says when a turn's worktree is gone.** The service reads a
+  turn's files in the directory the turn ran in, and fails once that is
+  removed; the work is on the branch then.
+- **A move a person makes in OpenCode is not looked past**: no binding
+  names it, and a read shows what the service shows.
+
 ### What a run is told
 
 - **The operating note says only what the tools make true**: another agent
@@ -1189,6 +1273,11 @@ wakes that session, also one that was interrupted.
 - **A run that has ended can run again with no start.** The report of a
   background command or a subagent that ends wakes its session, which takes
   a turn of its own. A read shows what the service shows then.
+- **A move is not a turn.** The service runs an empty turn for a move and
+  writes its end like any other, so the session's outcome becomes
+  `succeeded` and its newest turn holds no reply. While the session's idle
+  time is the one its binding names as `moved`, a read takes the outcome and
+  the reply from the turn before the move, which the history keeps.
 - **A turn that has just begun or just ended can show neither for a moment.**
   For 30 seconds after its newest message it counts as `running`.
 - **`unknown` is a brief whose admission could not be confirmed, or a session
@@ -1221,9 +1310,10 @@ wakes that session, also one that was interrupted.
   list does. What the object must hold is the setting's own to check, when
   the settings are read. This adds to the types under "Toolsets and
   settings".
-- **Every setting but two is unset by default**: `caller`, `note`, `rules`,
+- **Every setting but three is unset by default**: `caller`, `note`, `rules`,
   `never_approve`, `read_roots`, `output_roots` and `protected_dirs`. `roles`
-  and `wait_seconds` have the defaults above.
+  and `wait_seconds` have the defaults above, and `worktree_root` the
+  package's own data directory (see "A worktree of its own").
 - **A domain adds its settings here before it uses them.**
 - **`never_approve` is a list of at most 50 action patterns**, each text
   without control characters of at most 200 characters. A pattern is matched
@@ -1253,7 +1343,11 @@ wakes that session, also one that was interrupted.
   session's answers with the service's own status and error. A prompt to a
   session that runs waits for its next step, an interrupt stops one session
   and leaves its children and its inbox, the report of what ended wakes a
-  session that had stopped, and a fork copies the metadata whole.
+  session that had stopped, and a fork copies the metadata whole. A move of
+  an idle session is done when the call returns and leaves an empty turn in
+  the history, one of a running session waits for its next step, a move
+  takes up what waits in the inbox, and the diff of a turn whose directory
+  is gone fails.
 - **The tool context has an optional `runtime`**: the environment, the clock,
   how the service is found, the `fetch` its requests go through and how a
   program is left running. An entry point leaves it out and gets the real

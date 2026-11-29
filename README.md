@@ -270,6 +270,9 @@ which takes the run's `session`:
 | `messages` | the session's recent messages                                                     |
 | `changes`  | the files the newest turn changed, with line counts, and their patches on request |
 
+`changes` gives `worktree_gone` and no files once the worktree the turn ran
+in was removed (see [`worktree`](#worktree)).
+
 A run's state is read from the service each time; the tools keep no record
 of a run. A run that has ended can run again with no start: when a command
 it left in the background ends, or a subagent of it does, OpenCode wakes
@@ -289,7 +292,9 @@ What the rules of a run stop, and what they cannot:
 - **Every run** is denied pushing from a shell, publishing a package, reading
   secret files, changing git configuration and hooks, discarding work by
   force, a git command that names another repository (`-C`, `--git-dir`,
-  `--work-tree`, `-c`), these tools themselves, and moving its own session.
+  `--work-tree`, `-c`), these tools themselves, moving its own session, and
+  making or removing a worktree (`git worktree add`, `remove`, `move` and
+  `prune`, and OpenCode's own tools for it).
 - **A read-only run** has no edit tools and is denied the git commands that
   write. **A write run** is denied every edit outside its worktree, and asks
   before it rewrites history, moves a branch or runs a package it downloads.
@@ -385,6 +390,54 @@ entry says.
   note goes at the head of each brief instead.
 - A set that changes nothing sends nothing and says so, and a remove of a
   key that is not there is no error.
+
+### `worktree`
+
+| Tool                      | Class     | Does                                                                          |
+| ------------------------- | --------- | ----------------------------------------------------------------------------- |
+| `opencode_worktree_enter` | add       | makes a worktree on a new branch and moves a run's session into it            |
+| `opencode_worktree_leave` | overwrite | moves the sessions back, removes the worktree, deletes the branch once landed |
+
+A session that planned in a checkout goes on as a write run in a worktree of
+its own: `opencode_worktree_enter`, then `opencode_run_start_write` with the
+same session. The tools make and remove the worktree with git themselves;
+OpenCode's own worktree routes are not used, since what they do depends on
+the plugins a setup has, and they make no branch.
+
+- **A worktree is `<worktree_root>/<repository>/<branch>`**, the branch with
+  every `/` as `-`, and the repository named after the last part of
+  `origin`'s URL, else after the main checkout's folder. The branch is new,
+  and starts at `origin`'s default branch after a fetch (`base` `default`) or
+  at the checkout's own commit (`head`). A fetch that fails is a warning.
+- **A session is moved only while its run is at rest.** OpenCode wakes a
+  session it moves, and the wake takes up what waits for it: a run with
+  something active, a turn with no end written, or anything in its inbox is
+  refused, by the gate before anyone is asked.
+- **A failed enter leaves nothing behind**: the session is moved back, and
+  the worktree, the branch and the folders the call made are removed. Where
+  the session cannot be brought back, nothing is removed under it, and the
+  error names what is left.
+- **A move does not change what a read says.** OpenCode runs an empty turn
+  for a move; the tools note it in the session's binding, and a read gives
+  the state and the result of the turn before. A move a person makes in
+  OpenCode is not looked past.
+- **`opencode_worktree_leave` checks everything before it moves anything**:
+  the worktree is under `worktree_root`, is not the main checkout and is not
+  locked, nothing runs in it, and it holds no modified, staged or untracked
+  file. It moves the caller's sessions to the main checkout and counts the
+  others, which their owners can still read and move.
+- **A removal is never forced.** Where git refuses, the sessions are moved
+  back and the call can be made again. Files git ignores go with the
+  worktree.
+- **A branch is deleted only once it has landed**: its tip is an ancestor of
+  `origin`'s default branch after a fetch, and it still points there. A
+  branch that is kept comes back with the reason; one merged by squashing is
+  `not_landed`, since git cannot prove it landed.
+- **`changes` of a turn that ran in a removed worktree** answers
+  `worktree_gone` and no files: OpenCode reads a turn's files where the turn
+  ran. The changes are on the branch.
+- **Git runs with hooks off** and with `PATH`, `HOME` and, for a fetch,
+  `SSH_AUTH_SOCK`: nothing else of the harness reaches a repository.
 
 ### `history`
 
@@ -558,27 +611,28 @@ A Hermes gateway keeps the environment it started with; see
 Every entry point takes the same settings. A flag wins over its environment
 variable, and a setting in Hermes's configuration wins over the variable too.
 
-| Setting           | Flag               | Variable                        | Meaning                                                                                                                           |
-| ----------------- | ------------------ | ------------------------------- | --------------------------------------------------------------------------------------------------------------------------------- |
-| `toolsets`        | `--toolsets`       | `OPENCODE_TOOLS_TOOLSETS`       | the toolsets that are on, or `all`; default those `src/project.ts` names                                                          |
-| `read_only`       | `--read-only`      | `OPENCODE_TOOLS_READ_ONLY`      | registers no tool that writes; wins over every other setting                                                                      |
-| `unattended`      | `--unattended`     | `OPENCODE_TOOLS_UNATTENDED`     | no person can answer: a write runs only under a grant that covers it; off by default                                              |
-| `grants_dir`      | `--grants-dir`     | `OPENCODE_TOOLS_GRANTS_DIR`     | where grants and their use are kept; default `$XDG_STATE_HOME/opencode-tools/grants`, else `~/.local/state/opencode-tools/grants` |
-| `tools`           | `--tools`          | `OPENCODE_TOOLS_TOOLS`          | single tools to add by ID, whatever their toolset                                                                                 |
-| `exclude_tools`   | `--exclude-tools`  | `OPENCODE_TOOLS_EXCLUDE_TOOLS`  | single tools to remove by ID; wins over `tools` and `toolsets`                                                                    |
-| `confirm`         | `--confirm`        | `OPENCODE_TOOLS_CONFIRM`        | MCP server only: `harness` (default) or `elicitation`, as the conventions say                                                     |
-| `caller`          | `--caller`         | `OPENCODE_TOOLS_CALLER`         | MCP server and command line: whose runs these are, at most 200 characters; unset, the MCP client's name, else `mcp`, or `cli`     |
-| `language`        | `--language`       | `OPENCODE_TOOLS_LANGUAGE`       | Hermes only: the approval prompt's language, such as `ja`                                                                         |
-| `emoji`           | —                  | —                               | Hermes only: the emoji shown beside each toolset, by toolset name (`""` for none)                                                 |
-| `require_plugins` | —                  | —                               | Hermes only: the plugins that must be loaded; while one is not, every write is refused before it is approved                      |
-| `roles`           | `--roles`          | `OPENCODE_TOOLS_ROLES`          | the roles a run can start under, as JSON; unset, `plan` (read-only) and `build` (write), OpenCode's own agents                    |
-| `rules`           | `--rules`          | `OPENCODE_TOOLS_RULES`          | permission rules of your own for a run, per policy, as JSON; unset, none                                                          |
-| `note`            | `--note`           | `OPENCODE_TOOLS_NOTE`           | text added to what every run is told; unset, none                                                                                 |
-| `never_approve`   | `--never-approve`  | `OPENCODE_TOOLS_NEVER_APPROVE`  | action patterns (`*` for any text) a request for which can only be rejected; unset, none                                          |
-| `read_roots`      | `--read-roots`     | `OPENCODE_TOOLS_READ_ROOTS`     | directories a read-only run may read outside its worktree; unset, none                                                            |
-| `output_roots`    | `--output-roots`   | `OPENCODE_TOOLS_OUTPUT_ROOTS`   | where a run's output directory may sit; unset, a run has none                                                                     |
-| `protected_dirs`  | `--protected-dirs` | `OPENCODE_TOOLS_PROTECTED_DIRS` | checkouts no write run may start in; unset, none                                                                                  |
-| `wait_seconds`    | `--wait-seconds`   | `OPENCODE_TOOLS_WAIT_SECONDS`   | how long one call may take as a whole, a wait included, in seconds; default 50, 1 to 3300                                         |
+| Setting           | Flag               | Variable                        | Meaning                                                                                                                             |
+| ----------------- | ------------------ | ------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------- |
+| `toolsets`        | `--toolsets`       | `OPENCODE_TOOLS_TOOLSETS`       | the toolsets that are on, or `all`; default those `src/project.ts` names                                                            |
+| `read_only`       | `--read-only`      | `OPENCODE_TOOLS_READ_ONLY`      | registers no tool that writes; wins over every other setting                                                                        |
+| `unattended`      | `--unattended`     | `OPENCODE_TOOLS_UNATTENDED`     | no person can answer: a write runs only under a grant that covers it; off by default                                                |
+| `grants_dir`      | `--grants-dir`     | `OPENCODE_TOOLS_GRANTS_DIR`     | where grants and their use are kept; default `$XDG_STATE_HOME/opencode-tools/grants`, else `~/.local/state/opencode-tools/grants`   |
+| `tools`           | `--tools`          | `OPENCODE_TOOLS_TOOLS`          | single tools to add by ID, whatever their toolset                                                                                   |
+| `exclude_tools`   | `--exclude-tools`  | `OPENCODE_TOOLS_EXCLUDE_TOOLS`  | single tools to remove by ID; wins over `tools` and `toolsets`                                                                      |
+| `confirm`         | `--confirm`        | `OPENCODE_TOOLS_CONFIRM`        | MCP server only: `harness` (default) or `elicitation`, as the conventions say                                                       |
+| `caller`          | `--caller`         | `OPENCODE_TOOLS_CALLER`         | MCP server and command line: whose runs these are, at most 200 characters; unset, the MCP client's name, else `mcp`, or `cli`       |
+| `language`        | `--language`       | `OPENCODE_TOOLS_LANGUAGE`       | Hermes only: the approval prompt's language, such as `ja`                                                                           |
+| `emoji`           | —                  | —                               | Hermes only: the emoji shown beside each toolset, by toolset name (`""` for none)                                                   |
+| `require_plugins` | —                  | —                               | Hermes only: the plugins that must be loaded; while one is not, every write is refused before it is approved                        |
+| `roles`           | `--roles`          | `OPENCODE_TOOLS_ROLES`          | the roles a run can start under, as JSON; unset, `plan` (read-only) and `build` (write), OpenCode's own agents                      |
+| `rules`           | `--rules`          | `OPENCODE_TOOLS_RULES`          | permission rules of your own for a run, per policy, as JSON; unset, none                                                            |
+| `note`            | `--note`           | `OPENCODE_TOOLS_NOTE`           | text added to what every run is told; unset, none                                                                                   |
+| `never_approve`   | `--never-approve`  | `OPENCODE_TOOLS_NEVER_APPROVE`  | action patterns (`*` for any text) a request for which can only be rejected; unset, none                                            |
+| `read_roots`      | `--read-roots`     | `OPENCODE_TOOLS_READ_ROOTS`     | directories a read-only run may read outside its worktree; unset, none                                                              |
+| `output_roots`    | `--output-roots`   | `OPENCODE_TOOLS_OUTPUT_ROOTS`   | where a run's output directory may sit; unset, a run has none                                                                       |
+| `protected_dirs`  | `--protected-dirs` | `OPENCODE_TOOLS_PROTECTED_DIRS` | checkouts no write run may start in; unset, none                                                                                    |
+| `worktree_root`   | `--worktree-root`  | `OPENCODE_TOOLS_WORKTREE_ROOT`  | where a run's worktree is made, as an absolute path; unset, `opencode-tools/worktrees` under `XDG_DATA_HOME`, else `~/.local/share` |
+| `wait_seconds`    | `--wait-seconds`   | `OPENCODE_TOOLS_WAIT_SECONDS`   | how long one call may take as a whole, a wait included, in seconds; default 50, 1 to 3300                                           |
 
 The settings from `roles` down are the package's own, and each arrives with
 the tools that read it. `roles` and `rules` are maps: a mapping in Hermes's

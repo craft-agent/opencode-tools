@@ -21,6 +21,8 @@ export type Binding = {
   /** The branch the run is bound to; null on a detached HEAD. */
   branch: string | null
   starting?: Starting
+  /** The idle time the session had when the tools last moved it; while the session's idle time is still that one, a read looks past the move. */
+  moved?: number
 }
 
 const text = z.string().min(1)
@@ -32,6 +34,7 @@ const bindingSchema = z.object({
   repository: text,
   branch: z.string().nullable(),
   starting: z.object({ at: z.number().finite(), token: text }).optional(),
+  moved: z.number().finite().optional(),
 })
 
 /** The binding in a session's metadata: undefined when there is none, or what is there is not a binding of this version (another shape, another `v`). Never throws. */
@@ -41,10 +44,14 @@ export function bindingOf(metadata: unknown): Binding | undefined {
   return parsed.success ? parsed.data : undefined
 }
 
-/** The binding as stored: `starting` only when it has one. */
+/** The binding as stored: `starting` and `moved` only when it has them. */
 function stored(binding: Binding): Record<string, JsonValue> {
-  const { starting, ...rest } = binding
-  return starting === undefined ? rest : { ...rest, starting: { ...starting } }
+  const { starting, moved, ...rest } = binding
+  return {
+    ...rest,
+    ...(starting !== undefined && { starting: { ...starting } }),
+    ...(moved !== undefined && { moved }),
+  }
 }
 
 /** A session's metadata with the binding set and every other key kept: the service replaces metadata as a whole. */
@@ -65,8 +72,15 @@ export function sameBinding(a: Binding | undefined, b: Binding | undefined): boo
     a.repository === b.repository &&
     a.branch === b.branch &&
     a.starting?.at === b.starting?.at &&
-    a.starting?.token === b.starting?.token
+    a.starting?.token === b.starting?.token &&
+    a.moved === b.moved
   )
+}
+
+/** The binding with `moved` set to `idle`, the idle time a session has just after a move; without `moved` when `idle` is undefined. */
+export function withMoved(binding: Binding, idle: number | undefined): Binding {
+  const { moved: _moved, ...rest } = binding
+  return idle === undefined ? rest : { ...rest, moved: idle }
 }
 
 /** A binding without its mark. */

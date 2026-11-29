@@ -25,6 +25,7 @@ import {
   nextMessageId,
   SUBAGENT_DESCRIPTION,
 } from "./testing.lifecycle"
+import { moveSession } from "./testing.move"
 import { fakeSession, type FakeSession, type FakeSessionState } from "./testing.sessions"
 
 /** What the helpers need of the fake service: what it holds and its clock. */
@@ -79,6 +80,11 @@ export function fakeStop(service: FakePlayer, sessionID: string): void {
 /** The session takes a step: every `steer` item of its inbox leaves it and becomes a message at the clock, in order, and the queued stay; returns the messages it added. */
 export function fakeStep(service: FakePlayer, sessionID: string): SessionMessageInfo[] {
   return deliverSteers(fakeSession(service, sessionID), service.clock.now)
+}
+
+/** Moves the session to `directory` as the move route does, with the default `steer` delivery and no check that the directory exists: for a test that needs a session that was moved without a tool. */
+export function fakeMove(service: FakePlayer, sessionID: string, directory: string): void {
+  moveSession(service, fakeSession(service, sessionID), directory)
 }
 
 /** Pauses the session on a permission request; returns it. */

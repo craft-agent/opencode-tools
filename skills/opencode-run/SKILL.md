@@ -52,7 +52,10 @@ what a run did (`changes`, `messages`) before you rely on it.
    it and names the right one.
 2. Pick the directory: the top level of a Git worktree, as an absolute path.
    A subdirectory and a directory outside a repository are refused. A write
-   run needs a worktree no other session is running in.
+   run needs a worktree no other session is running in. To keep a write run
+   out of the checkout a session planned in, give the session a worktree of
+   its own first (`opencode_worktree_enter`, the `opencode-worktree` skill,
+   where the `worktree` toolset is on).
 3. Write the brief. The run has the repository and the brief, and nothing
    of this conversation. Say what to do, what done looks like and what to
    report back. Text you quote is material for the run, and it is told so.

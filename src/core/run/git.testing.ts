@@ -1,6 +1,6 @@
 /** Fixtures for the tests that run real git in temporary directories. */
 import { execFileSync } from "node:child_process"
-import { mkdtemp, realpath, rm, writeFile } from "node:fs/promises"
+import { chmod, mkdtemp, realpath, rm, writeFile } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { startDeadline } from "../deadline"
@@ -47,9 +47,23 @@ export async function checkout(): Promise<string> {
   return directory
 }
 
+/** Puts a fake `git` with the shell script `body` in a new directory and returns the directory. */
+export async function fakeGit(body: string): Promise<string> {
+  const directory = await tempDir()
+  const path = join(directory, "git")
+  await writeFile(path, `#!/bin/sh\n${body}\n`)
+  await chmod(path, 0o755)
+  return directory
+}
+
 /** A runtime with the real environment, or `env` instead of it. */
 export function runtimeWith(env?: Record<string, string>): ToolRuntime {
   return { ...defaultRuntime(), ...(env && { env }) }
+}
+
+/** A runtime that finds git and has an empty home, so no configuration of the developer's reaches the commands the runner runs. */
+export async function isolatedRuntime(): Promise<ToolRuntime> {
+  return runtimeWith({ PATH: process.env.PATH ?? "", HOME: await tempDir() })
 }
 
 /** The context and the deadline of a git call. */

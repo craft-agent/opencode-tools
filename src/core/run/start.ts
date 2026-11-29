@@ -6,6 +6,7 @@ import { withService, type ServiceConnection } from "../service/connect"
 import { loadLocation } from "../service/location"
 import type { SessionEntry } from "../service/reply"
 import type { ToolContext } from "../tool"
+import { bindingOf } from "./binding"
 import { noteFor } from "./note"
 import { noteOf } from "./options"
 import { refuseBusy, refuseRivalStart } from "./start.busy"
@@ -84,7 +85,8 @@ async function proceed(service: ServiceConnection, target: StartTarget, call: St
   await refuseBusy(service, { policy, worktree, session: source })
 
   const ruleset = await rulesetFor(service, policy, ctx)
-  const binding = bindingFor(ctx, name, worktree)
+  const continued = args.fork === true ? undefined : source
+  const binding = bindingFor(ctx, name, worktree, bindingOf(continued?.metadata))
   const note = noteFor(policy, noteOf(ctx.options), role.note)
 
   const copy = args.fork === true && source !== undefined ? await forkSession(service, source.id) : undefined

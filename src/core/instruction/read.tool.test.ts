@@ -14,13 +14,13 @@ import { opencodeInstructionRead } from "./read.tool"
 const tool = opencodeInstructionRead
 
 describe("the spec", () => {
-  test("is opencode_instruction_read, a read tool of the instruction toolset, registered at the end, before its siblings", () => {
+  test("is opencode_instruction_read, a read tool of the instruction toolset, registered before its siblings", () => {
     expect(tool.id).toBe("opencode_instruction_read")
     expect(tool.toolset).toBe("instruction")
     expect(tool.class).toBe("read")
     expect(annotations(tool)).toMatchObject({ readOnlyHint: true, idempotentHint: true, openWorldHint: true })
     expect(() => defineTool(tool)).not.toThrow()
-    expect(ALL_TOOLS.slice(-3).map((spec) => spec.id)).toEqual([
+    expect(ALL_TOOLS.filter((spec) => spec.toolset === "instruction").map((spec) => spec.id)).toEqual([
       "opencode_instruction_read",
       "opencode_instruction_set",
       "opencode_instruction_remove",

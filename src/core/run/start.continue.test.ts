@@ -105,6 +105,24 @@ describe("continuing a session", () => {
     ).toEqual([])
   })
 
+  test("keeps the idle time of a move the tools made in the binding it sends", async () => {
+    const setup = await startSetup()
+    await seedRun(setup, "ses_mine", "plan", {
+      metadata: withBinding(undefined, { ...expectedBinding(setup), moved: 1234 }),
+    })
+    await startReadOnly({ role: "plan", brief: BRIEF, session: "ses_mine" }, setup.ctx)
+    const [update] = requestsTo(setup.service, "/api/session/ses_mine").filter((request) => request.method === "PATCH")
+    expect(bindingOf((update!.body as { metadata: object }).metadata)).toMatchObject({ moved: 1234 })
+    expect(bindingOf(fakeSession(setup.service, "ses_mine").metadata)).toMatchObject({ moved: 1234 })
+  })
+
+  test("sends no `moved` for a session that was not moved", async () => {
+    const setup = await startSetup()
+    await seedRun(setup, "ses_mine")
+    await startReadOnly({ role: "plan", brief: BRIEF, session: "ses_mine" }, setup.ctx)
+    expect(bindingOf(fakeSession(setup.service, "ses_mine").metadata)).not.toHaveProperty("moved")
+  })
+
   test("switches no agent and no model that is already the session's", async () => {
     const setup = await startSetup()
     await seedRun(setup, "ses_mine")

@@ -21,6 +21,14 @@ const DENIED: readonly Example[] = [
   ["shell", "git switch -f main", "deny"],
   ["shell", "git stash drop", "deny"],
   ["shell", "git branch -D old", "deny"],
+  ["shell", "git worktree add ../x", "deny"],
+  ["shell", "git worktree add -b topic ../x origin/main", "deny"],
+  ["shell", "git worktree remove x", "deny"],
+  ["shell", "git worktree prune", "deny"],
+  ["shell", "git worktree move a b", "deny"],
+  ["shell", "git --no-pager worktree add ../x", "deny"],
+  ["shell", "FOO=1 git worktree remove --force x", "deny"],
+  ["shell", "bash -c 'git worktree prune'", "deny"],
   ["shell", "npm publish", "deny"],
   ["shell", "yarn npm publish", "deny"],
   ["shell", "cargo publish --dry-run", "deny"],
@@ -43,6 +51,9 @@ const DENIED: readonly Example[] = [
   ["x_opencode_history_read", "*", "deny"],
   ["opencode_session_move", "*", "deny"],
   ["opencode_session_move", "/anywhere", "deny"],
+  ["opencode_worktree_create", "*", "deny"],
+  ["opencode_worktree_create", "/anywhere", "deny"],
+  ["opencode_worktree_remove", "*", "deny"],
 ]
 
 const NOT_DENIED: readonly Example[] = [
@@ -61,7 +72,9 @@ const NOT_DENIED: readonly Example[] = [
   ["read", ".env.example", "allow"],
   ["read", "config/.env.sample", "allow"],
   ["read", "deploy/.env.template", "allow"],
-  ["opencode_worktree_create", "*", "allow"],
+  ["shell", "git worktree list", "allow"],
+  ["shell", "git worktree list --porcelain", "allow"],
+  ["opencode_worktree_list", "*", "allow"],
   ["other_tool_read", "*", "allow"],
 ]
 

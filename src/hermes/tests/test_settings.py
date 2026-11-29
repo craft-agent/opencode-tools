@@ -68,6 +68,7 @@ class OptionFlagsTest(unittest.TestCase):
                 "never_approve": {"type": "list", "max": 50},
                 "read_roots": {"type": "paths", "max": 20},
                 "protected_dirs": {"type": "paths", "max": 50},
+                "worktree_root": "path",
             },
         )
 

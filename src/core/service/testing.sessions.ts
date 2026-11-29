@@ -17,6 +17,7 @@ import type {
   SessionActiveOutput,
   SessionGetOutput,
   SessionInboxListOutput,
+  SessionInboxMove,
   SessionInboxSynthetic,
   SessionInboxUser,
   SessionInfo,
@@ -33,6 +34,7 @@ import { ANSWER_ROUTES } from "./testing.answers"
 import { CONTROL_ROUTES, JOB_ROUTES, type ControlContext } from "./testing.control"
 import { FORK_ROUTES } from "./testing.fork"
 import { blankSession, startTurn } from "./testing.lifecycle"
+import { defaultMoveState, MOVE_ROUTES, type FakeMoveState } from "./testing.move"
 import { TURN_ROUTES, type StopSession } from "./testing.turns"
 
 const HTTP_OK = 200
@@ -62,8 +64,8 @@ export type FakeAnswer =
   | { kind: "form"; id: string; answer: Record<string, JsonValue> }
   | { kind: "cancel"; id: string; message?: string }
 
-/** What the fake service's inbox holds: the two kinds of item it makes, a prompt and a report. */
-export type FakeInboxItem = SessionInboxUser | SessionInboxSynthetic
+/** What the fake service's inbox holds: the three kinds of item it makes, a prompt, a report and a move. */
+export type FakeInboxItem = SessionInboxUser | SessionInboxSynthetic | SessionInboxMove
 
 /** A session as the fake keeps it: the client's `SessionInfo`, and what a test reads of what was done to it. */
 export type FakeSession = SessionInfo & {
@@ -89,7 +91,7 @@ export type FakeSession = SessionInfo & {
 }
 
 /** The part of `FakeServiceState` the session routes read and a test changes. */
-export type FakeSessionState = {
+export type FakeSessionState = FakeMoveState & {
   sessions: FakeSession[]
   /** The ids `session.active` lists. */
   active: string[]
@@ -107,7 +109,15 @@ export type FakeSessionState = {
 
 /** The initial session state. */
 export function defaultSessionState(): FakeSessionState {
-  return { sessions: [], active: [], runsPrompts: true, entriesRefused: false, jobs: [], jobsRefused: false }
+  return {
+    ...defaultMoveState(),
+    sessions: [],
+    active: [],
+    runsPrompts: true,
+    entriesRefused: false,
+    jobs: [],
+    jobsRefused: false,
+  }
 }
 
 /** What the session routes need of the service around them. */
@@ -351,16 +361,19 @@ export function createSessionRouter(state: FakeSessionState, env: SessionEnviron
     ...[...TURN_ROUTES, ...ANSWER_ROUTES].map(([method, pattern, handler]): [string, RegExp, Handler] => [
       method,
       pattern,
-      withSession((session, call) => handler(session, call, stop)),
+      withSession((session, call) => handler(session, call, stop, state)),
     ]),
     ["GET", /^\/api\/experimental\/session\/([^/]+)\/instructions\/entries$/, entryRoute(entryList)],
     ["PUT", /^\/api\/experimental\/session\/([^/]+)\/instructions\/entries\/([^/]+)$/, entryRoute(entryPut)],
     ["DELETE", /^\/api\/experimental\/session\/([^/]+)\/instructions\/entries\/([^/]+)$/, entryRoute(entryRemove)],
-    ...[...CONTROL_ROUTES, ...FORK_ROUTES].map(([method, pattern, handler]): [string, RegExp, Handler] => [
-      method,
-      pattern,
-      withSession((session, call) => handler(session, call, context)),
-    ]),
+    ...[...CONTROL_ROUTES, ...FORK_ROUTES, ...MOVE_ROUTES].map(
+      ([method, pattern, handler]): [string, RegExp, Handler] => [
+        method,
+        pattern,
+        withSession((session, call) => handler(session, call, context)),
+      ],
+    ),
+    ["POST", /^\/api\/worktree\/refresh$/, () => NO_CONTENT],
     ...JOB_ROUTES.map(([method, pattern, handler]): [string, RegExp, Handler] => [
       method,
       pattern,

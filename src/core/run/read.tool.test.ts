@@ -52,6 +52,8 @@ describe("the spec", () => {
       "`unknown`",
       "`waiting_on`",
       "`resumes`",
+      "`worktree_gone`",
+      "reads as it did before the move",
       "pauses on a request",
       "keeps retrying its provider",
       "`timed_out`",

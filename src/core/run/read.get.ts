@@ -1,11 +1,13 @@
 import { modelText } from "../role"
 import type { ServiceConnection } from "../service/connect"
-import { messagesOf, type RetryEntry } from "../service/reply.run"
+import type { RetryEntry } from "../service/reply.run"
 import { MAX_ID } from "../service/schemas"
 import type { ToolContext } from "../tool"
 import type { Binding } from "./binding"
+import { beforeMoves, restsOnMove } from "./moved"
 import { ownedSession } from "./owned"
 import { observeRun, sessionGone, type Observation, type PendingRequest } from "./read.observe"
+import { newestMessages } from "./read.page"
 import { pickRetry, readRetries } from "./read.retry"
 import {
   MAX_RESOURCES,
@@ -13,7 +15,6 @@ import {
   MAX_RUN_NAME,
   MAX_WAITING_ON,
   MAX_WAITING_TEXT,
-  RESULT_PAGE,
   type CallOf,
   type RunReadOutput,
 } from "./read.schemas"
@@ -64,8 +65,9 @@ export async function describeRun(
   if (root === undefined) throw sessionGone()
   const { state, resumes, message } = observed.state
 
-  const page = messagesOf(await service.client.message.list({ sessionID: root.id, limit: RESULT_PAGE, order: "desc" }))
-  const turn = readTurn(page, turnEnded(root))
+  const page = await newestMessages(service, root.id)
+  const { view, rest } = restsOnMove(root) ? beforeMoves(root, page) : { view: root, rest: page }
+  const turn = readTurn(rest, turnEnded(view))
   const reply = turn.reply === undefined ? undefined : blockOf(turn.reply, MAX_RESULT)
   const retry =
     state === "running" ? (handedBack ?? pickRetry(await readRetries(service, root.id, observed.members))) : undefined

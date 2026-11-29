@@ -27,6 +27,7 @@ import type {
 } from "@opencode/client"
 import { abortError } from "../exec"
 import type { ServiceEndpoint, ToolRuntime } from "../runtime"
+import { mainCheckoutOf, projectIdOf } from "./testing.move"
 import { createSessionRouter, defaultSessionState, type FakeReply, type FakeSessionState } from "./testing.sessions"
 import { MIN_SERVICE_VERSION } from "./version"
 
@@ -36,6 +37,7 @@ export {
   fakeChild,
   fakeEnd,
   fakeJob,
+  fakeMove,
   fakeQuestion,
   fakeQuestions,
   fakeReply,
@@ -217,32 +219,31 @@ const ROUTES: Record<string, Route> = {
       location,
       data: view.loaded ? (state.repositories[location.directory]?.status ?? []) : [],
     }) satisfies VcsStatusOutput,
-  "GET /api/location": (_state, location) =>
+  "GET /api/location": (state, location) =>
     ({
       directory: location.directory,
-      project: { id: projectId(location.directory), directory: location.directory, canonical: location.directory },
+      project: {
+        id: projectIdOf(state, location.directory),
+        directory: location.directory,
+        canonical: mainCheckoutOf(state, location.directory),
+      },
     }) satisfies LocationGetOutput,
   "GET /api/project": (state, _location, view) => {
     const repositories = Object.keys(state.repositories)
     const others = view.named.filter((directory) => !repositories.includes(directory))
     return [
       ...repositories.map((directory) =>
-        fakeProject(directory, state.repositories[directory]!.vcs.provider === "git" ? "git" : undefined),
+        fakeProject(state, directory, state.repositories[directory]!.vcs.provider === "git" ? "git" : undefined),
       ),
-      ...others.map((directory) => fakeProject(directory, undefined)),
+      ...others.map((directory) => fakeProject(state, directory, undefined)),
     ] satisfies ProjectListOutput
   },
 }
 
-/** The id the fake gives the project of a directory: one project per directory. */
-function projectId(directory: string): string {
-  return `project:${directory}`
-}
-
-function fakeProject(directory: string, vcs: string | undefined): Project {
+function fakeProject(state: FakeServiceState, directory: string, vcs: string | undefined): Project {
   return {
-    id: projectId(directory),
-    canonical: directory,
+    id: projectIdOf(state, directory),
+    canonical: mainCheckoutOf(state, directory),
     ...(vcs !== undefined && { vcs }),
     time: { created: 0, updated: 0, active: 0 },
     sandboxes: [],
@@ -283,7 +284,11 @@ function untilAborted<T>(work: Promise<T>, signal: AbortSignal | null | undefine
 export function createFakeService(initial: Partial<FakeServiceState> = {}): FakeService {
   const state: FakeServiceState = { ...defaultState(), ...initial }
   const clock = { now: FAKE_START_TIME }
-  const sessionRoute = createSessionRouter(state, { clock, defaultDirectory: DEFAULT_DIRECTORY, projectId })
+  const sessionRoute = createSessionRouter(state, {
+    clock,
+    defaultDirectory: DEFAULT_DIRECTORY,
+    projectId: (directory) => projectIdOf(state, directory),
+  })
   const requests: FakeRequest[] = []
   const failures: { path: string | RegExp; outcome: FakeOutcome }[] = []
   /** The directories requests have named, and how far each has come in loading: requests of the loading routes seen, and `vcs.get` requests since it loaded. */

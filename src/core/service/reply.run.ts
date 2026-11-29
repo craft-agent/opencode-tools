@@ -23,6 +23,11 @@ const assistantMessage = z.looseObject({
   retry: z.looseObject({ attempt: z.number(), at: z.number(), error: structuredError }).optional(),
 })
 const idleMessage = z.looseObject({ outcome: z.enum(OUTCOMES), error: structuredError.optional() })
+const directoryOfLocation = z.looseObject({ directory: z.string() })
+const switchedMessage = z.looseObject({
+  location: directoryOfLocation,
+  previous: z.looseObject({ location: directoryOfLocation }).optional(),
+})
 
 const permission = z.looseObject({ id, action: z.string(), resources: z.array(z.string()) })
 const form = z.looseObject({ id, title: z.string() })
@@ -57,6 +62,10 @@ export type MessageEntry = {
   retry?: RetryEntry
   /** An idle message's outcome. */
   outcome?: (typeof OUTCOMES)[number]
+  /** A `location-switched` message's new directory. */
+  directory?: string
+  /** A `location-switched` message's directory before the switch, absent when the message has no `previous`. */
+  previousDirectory?: string
 }
 
 /** A permission request a session is paused on. */
@@ -67,6 +76,8 @@ export type FormEntry = z.output<typeof form>
 export type DiffEntry = z.output<typeof diffEntry>
 
 const TEXT_TYPES = ["user", "synthetic", "system"]
+/** The type of the message that records a session's move to another directory. */
+export const LOCATION_SWITCHED = "location-switched"
 
 function assistantEntry(row: unknown, base: { type: string; created: number }): MessageEntry {
   const { time, agent, content, error, retry } = read(assistantMessage, row)
@@ -100,6 +111,14 @@ function messageEntry(row: unknown): MessageEntry {
   if (type === "idle") {
     const { outcome, error } = read(idleMessage, row)
     return { ...base, outcome, ...(error !== undefined && { error: { type: error.type, message: error.message } }) }
+  }
+  if (type === LOCATION_SWITCHED) {
+    const { location, previous } = read(switchedMessage, row)
+    return {
+      ...base,
+      directory: location.directory,
+      ...(previous !== undefined && { previousDirectory: previous.location.directory }),
+    }
   }
   return base
 }

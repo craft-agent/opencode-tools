@@ -102,6 +102,13 @@ describe("a start on a fork", () => {
     expect(fakeSession(setup.service, SOURCE)).toEqual(before)
   })
 
+  test("gives the copy no idle time of a move, whatever the source's binding names", async () => {
+    const setup = await startSetup()
+    await seedSource(setup, { metadata: withBinding(undefined, { ...expectedBinding(setup), moved: 1234 }) })
+    const result = await startWrite({ role: "build", brief: BRIEF, session: SOURCE, fork: true }, setup.ctx)
+    expect(bindingOf(fakeSession(setup.service, result.session).metadata)).not.toHaveProperty("moved")
+  })
+
   test("keeps the source's model where the role names none, and the other keys of its metadata", async () => {
     const moved = { providerID: "acme", id: "model-2", variant: "high" }
     const setup = await startSetup()

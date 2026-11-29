@@ -7,22 +7,33 @@ import {
   sameBinding,
   unmarked,
   withBinding,
+  withMoved,
   type Binding,
 } from "./binding"
 
 const binding: Binding = { v: 1, caller: "c1", role: "plan", repository: "/repo/.git", branch: "main" }
 const marked: Binding = { ...binding, starting: { at: 1000, token: "t1" } }
+const moved: Binding = { ...binding, moved: 2000 }
 
 describe("withBinding and bindingOf", () => {
-  test("round trip, with and without a mark and on a detached HEAD", () => {
-    for (const each of [binding, marked, { ...binding, branch: null }, { ...marked, branch: null }]) {
+  test("round trip, with and without a mark, a move and on a detached HEAD", () => {
+    for (const each of [
+      binding,
+      marked,
+      moved,
+      { ...marked, moved: 2000 },
+      { ...binding, branch: null },
+      { ...marked, branch: null },
+    ]) {
       expect(bindingOf(withBinding(undefined, each))).toEqual(each)
     }
   })
 
-  test("writes `starting` only when there is one, and a detached branch as null", () => {
+  test("writes `starting` and `moved` only when there is one, and a detached branch as null", () => {
     expect(withBinding(undefined, binding)[BINDING_KEY]).toEqual(binding)
     expect(Object.keys(withBinding(undefined, binding)[BINDING_KEY] as object)).not.toContain("starting")
+    expect(Object.keys(withBinding(undefined, binding)[BINDING_KEY] as object)).not.toContain("moved")
+    expect((withBinding(undefined, moved)[BINDING_KEY] as { moved: unknown }).moved).toBe(2000)
     expect((withBinding(undefined, { ...binding, branch: null })[BINDING_KEY] as { branch: unknown }).branch).toBeNull()
   })
 
@@ -66,6 +77,8 @@ describe("bindingOf", () => {
       { ...binding, starting: { at: Infinity, token: "t" } },
       { ...binding, starting: { at: 1, token: "" } },
       { ...binding, starting: "now" },
+      { ...binding, moved: "now" },
+      { ...binding, moved: Infinity },
     ]
     for (const value of bad) expect(bindingOf(stored(value))).toBeUndefined()
   })
@@ -91,6 +104,8 @@ describe("sameBinding", () => {
       marked,
       { ...marked, starting: { at: 1001, token: "t1" } },
       { ...marked, starting: { at: 1000, token: "t2" } },
+      moved,
+      { ...moved, moved: 2001 },
     ]) {
       expect(sameBinding(binding, other)).toBe(false)
     }
@@ -104,6 +119,28 @@ describe("unmarked", () => {
     expect(unmarked(marked)).toEqual(binding)
     expect(Object.keys(unmarked(marked))).not.toContain("starting")
     expect(unmarked(binding)).toEqual(binding)
+  })
+
+  test("keeps the idle time of a move", () => {
+    expect(unmarked({ ...marked, moved: 2000 })).toEqual(moved)
+  })
+})
+
+describe("withMoved", () => {
+  test("sets the idle time the session had after a move", () => {
+    expect(withMoved(binding, 2000)).toEqual(moved)
+    expect(withMoved({ ...marked, moved: 1500 }, 2000)).toEqual({ ...marked, moved: 2000 })
+  })
+
+  test("takes `moved` off when there is no idle time", () => {
+    expect(withMoved(moved, undefined)).toEqual(binding)
+    expect(Object.keys(withMoved(moved, undefined))).not.toContain("moved")
+    expect(withMoved(binding, undefined)).toEqual(binding)
+  })
+
+  test("does not change the binding it is given", () => {
+    withMoved(binding, 2000)
+    expect(binding).toEqual({ v: 1, caller: "c1", role: "plan", repository: "/repo/.git", branch: "main" })
   })
 })
 
