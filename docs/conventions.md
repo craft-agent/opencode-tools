@@ -675,7 +675,8 @@ The settings, messages, README, skills and code use one vocabulary:
   for it, and one can be added without breaking anything.
 - **Every request has a time limit of ten seconds and ends with the call's
   abort signal.** The client has no limit of its own. The limit covers the
-  whole request, so a tool that reads a stream sets its own.
+  whole request, so a tool that reads a stream sets its own, and a usage read
+  gives a page of messages thirty seconds: it comes with their content.
 - **A call ends within `wait_seconds` of its start**, whatever it had to do
   first. Starting a missing service, loading a directory, each request and a
   wait all draw on that one limit, and keep their own limits under it. A
@@ -1451,12 +1452,20 @@ installed, and run a project's start command inside the request.
   without its messages. The service has no filter by time, so the list is
   read newest first until it is older than the period. A session only renamed
   or archived in the period is listed too, and the description says so.
+- **A list of sessions is continued with `offset`**, the one list of the
+  package that is. A period on a machine in daily use holds more sessions
+  than a result keeps, and an earlier `to` would bring back sessions already
+  seen: the list is newest update first, and `to` bounds when a session was
+  created. A result that was cut says the offset to go on from.
 - **Usage counts the assistant messages created in the period**, each whole:
   under its own model and agent, the day it was created on, and its session's
   directory and kind. A session's own totals cover its whole life and hold no
   model, so they are shown with a session and never summed into usage. They
   also hold what the service spent on titles and compaction, which no message
-  carries, so the two differ.
+  carries, so the two differ. A message that ended without usage, as one its
+  provider refused, counts with none. Usage needs a period with a start, which
+  ends now when no end is given, and archived sessions count: archiving hides
+  a session, it does not undo its work.
 - **The messages a fork copied are not counted again.** A fork holds copies
   of its source's messages with their times; those created before the fork
   itself are the source's.
@@ -1471,9 +1480,12 @@ installed, and run a project's start command inside the request.
   took a minute. Both count the same messages, and the statistics add what
   compaction used. `source` names the one that was read.
 - **A result that could not read everything is partial and says what is
-  missing**: the sessions not reached when the call's time ended, and the
-  messages that carry no usage yet. A total that left sessions out without a
-  word would be read as the whole.
+  missing**: the sessions not read, because the call's time ended first or
+  their read failed, the messages still being written, and that the list of
+  sessions was left before the period's start. The call itself succeeds: a
+  total that left sessions out without a word would be read as the whole, and
+  a call that failed would give nothing. A session is counted whole or not at
+  all, and the newest are read first, so what is missing is the oldest.
 
 ### Settings of opencode-tools
 
