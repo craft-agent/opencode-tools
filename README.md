@@ -193,18 +193,24 @@ instructions.
 
 Its `method` says what to read:
 
-| Method      | Reads                                                                                                    |
-| ----------- | -------------------------------------------------------------------------------------------------------- |
-| `status`    | the service's version and the roles as they are configured, each with its agent, policy and model        |
-| `agents`    | the agents of a directory, subagents and hidden ones included                                            |
-| `providers` | the providers the service can use in a directory, and how many models each has                           |
-| `models`    | the models of one provider with their variants, narrowed by `match`                                      |
-| `ready`     | whether a directory is in a Git repository, a role's agent is a primary agent there and a model resolves |
+| Method      | Reads                                                                                           |
+| ----------- | ----------------------------------------------------------------------------------------------- |
+| `status`    | the service's version, the roles as they are configured, and the allowed providers              |
+| `agents`    | the agents of a directory, subagents and hidden ones included                                   |
+| `providers` | the providers the service can use in a directory, and how many models each has                  |
+| `models`    | the models of one provider with their variants, or those a start can name; narrowed by `match`  |
+| `ready`     | whether a directory is in a Git repository, a role's agent is primary there and a model can run |
 
 A list holds at most 100 entries, keeps to a size and says when it left some
 out. `ready` answers one line when nothing is wrong, and the findings
 otherwise; an agent that is a subagent, or one OpenCode hides for its own
-use, is a finding. No result holds the service's address, its password or a
+use, is a finding, and so is a model that cannot call tools. `status` gives
+each role its agent, policy, model, alternate and `caller_model`, and the
+`caller_models` setting. `models` says of each model whether it can call
+tools and marks the caller's own (`callers_own`); without `provider` it
+lists the models a start can name, which are those of the allowed providers
+that can. `ready` with `model` checks the model a start would name instead of the
+role's own. No result holds the service's address, its password or a
 value from OpenCode's configuration files; the roles are the tools' own
 setting.
 
@@ -228,6 +234,42 @@ wait for the turn. A session can change its role between turns: one that
 planned can go on to build, through the write tool. With `fork` and a
 `session`, a start copies the session first and runs on the copy, which it
 removes again when it cannot go on; the session itself is not written to.
+
+A start can name a `model`, written `<provider>/<model>` with an optional
+`#<variant>`:
+
+- **It is checked before anything is created or changed**: its provider is
+  one of `allowed_providers`, or the model is the role's own model or
+  alternate; OpenCode lists it; it can call tools; and the variant is one of
+  the model's. A model that fails is refused, never replaced by another.
+- **It stays its role's choice on the session**, and on its forks, until
+  another is named. Naming the model the role would run on anyway takes the
+  choice away, so the role follows the settings again. OpenCode keeps a model on the session and takes none
+  with a prompt, so a model for one turn is a change to the session.
+- **Every start resolves its role's model anew**: the model named, else the
+  role's choice, else the role's `model`, else the agent's own, else
+  OpenCode's default. `model_from` says which. A session that planned on one
+  model is built on the build role's.
+- **A session something else moved to another model stays on it**
+  (`model_from` `moved`): a plugin does that after a limit, or a person.
+  Setting the role's model again would send the session back to a model that
+  was refused. A `model` named for the turn is set all the same, and so is
+  the model of a role that resolves to another.
+- **Nothing switches to a role's `alternate` by itself.** A read of a run
+  whose turn failed for a limit of its provider, or keeps retrying for one,
+  says `limit` and names the `alternate`; the next start names it as
+  `model`.
+- **A subagent runs on its own agent's model**, and on the run's only where
+  its agent names none.
+- **A run is refused on a model its caller answers with**, unless its role
+  says `caller_model: allow`: the caller would otherwise check work its own
+  model did. The `caller_models` setting names those models; no protocol
+  tells a tool its caller's model, so a person writes it down, and under
+  Hermes the plugin adds the conversation's own. With none known nothing is
+  refused, and `status` shows the list as empty. Two names are the same
+  model when they are equal without the provider, the case and a dated
+  snapshot's suffix, or when OpenCode lists one as another name of the
+  other, as it does a speed tier.
 
 A run that works is corrected, stopped and copied by three tools, each of
 which takes the run's `session`:
@@ -611,40 +653,54 @@ A Hermes gateway keeps the environment it started with; see
 Every entry point takes the same settings. A flag wins over its environment
 variable, and a setting in Hermes's configuration wins over the variable too.
 
-| Setting           | Flag               | Variable                        | Meaning                                                                                                                             |
-| ----------------- | ------------------ | ------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------- |
-| `toolsets`        | `--toolsets`       | `OPENCODE_TOOLS_TOOLSETS`       | the toolsets that are on, or `all`; default those `src/project.ts` names                                                            |
-| `read_only`       | `--read-only`      | `OPENCODE_TOOLS_READ_ONLY`      | registers no tool that writes; wins over every other setting                                                                        |
-| `unattended`      | `--unattended`     | `OPENCODE_TOOLS_UNATTENDED`     | no person can answer: a write runs only under a grant that covers it; off by default                                                |
-| `grants_dir`      | `--grants-dir`     | `OPENCODE_TOOLS_GRANTS_DIR`     | where grants and their use are kept; default `$XDG_STATE_HOME/opencode-tools/grants`, else `~/.local/state/opencode-tools/grants`   |
-| `tools`           | `--tools`          | `OPENCODE_TOOLS_TOOLS`          | single tools to add by ID, whatever their toolset                                                                                   |
-| `exclude_tools`   | `--exclude-tools`  | `OPENCODE_TOOLS_EXCLUDE_TOOLS`  | single tools to remove by ID; wins over `tools` and `toolsets`                                                                      |
-| `confirm`         | `--confirm`        | `OPENCODE_TOOLS_CONFIRM`        | MCP server only: `harness` (default) or `elicitation`, as the conventions say                                                       |
-| `caller`          | `--caller`         | `OPENCODE_TOOLS_CALLER`         | MCP server and command line: whose runs these are, at most 200 characters; unset, the MCP client's name, else `mcp`, or `cli`       |
-| `language`        | `--language`       | `OPENCODE_TOOLS_LANGUAGE`       | Hermes only: the approval prompt's language, such as `ja`                                                                           |
-| `emoji`           | —                  | —                               | Hermes only: the emoji shown beside each toolset, by toolset name (`""` for none)                                                   |
-| `require_plugins` | —                  | —                               | Hermes only: the plugins that must be loaded; while one is not, every write is refused before it is approved                        |
-| `roles`           | `--roles`          | `OPENCODE_TOOLS_ROLES`          | the roles a run can start under, as JSON; unset, `plan` (read-only) and `build` (write), OpenCode's own agents                      |
-| `rules`           | `--rules`          | `OPENCODE_TOOLS_RULES`          | permission rules of your own for a run, per policy, as JSON; unset, none                                                            |
-| `note`            | `--note`           | `OPENCODE_TOOLS_NOTE`           | text added to what every run is told; unset, none                                                                                   |
-| `never_approve`   | `--never-approve`  | `OPENCODE_TOOLS_NEVER_APPROVE`  | action patterns (`*` for any text) a request for which can only be rejected; unset, none                                            |
-| `read_roots`      | `--read-roots`     | `OPENCODE_TOOLS_READ_ROOTS`     | directories a read-only run may read outside its worktree; unset, none                                                              |
-| `output_roots`    | `--output-roots`   | `OPENCODE_TOOLS_OUTPUT_ROOTS`   | where a run's output directory may sit; unset, a run has none                                                                       |
-| `protected_dirs`  | `--protected-dirs` | `OPENCODE_TOOLS_PROTECTED_DIRS` | checkouts no write run may start in; unset, none                                                                                    |
-| `worktree_root`   | `--worktree-root`  | `OPENCODE_TOOLS_WORKTREE_ROOT`  | where a run's worktree is made, as an absolute path; unset, `opencode-tools/worktrees` under `XDG_DATA_HOME`, else `~/.local/share` |
-| `wait_seconds`    | `--wait-seconds`   | `OPENCODE_TOOLS_WAIT_SECONDS`   | how long one call may take as a whole, a wait included, in seconds; default 50, 1 to 3300                                           |
+| Setting             | Flag                  | Variable                           | Meaning                                                                                                                             |
+| ------------------- | --------------------- | ---------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------- |
+| `toolsets`          | `--toolsets`          | `OPENCODE_TOOLS_TOOLSETS`          | the toolsets that are on, or `all`; default those `src/project.ts` names                                                            |
+| `read_only`         | `--read-only`         | `OPENCODE_TOOLS_READ_ONLY`         | registers no tool that writes; wins over every other setting                                                                        |
+| `unattended`        | `--unattended`        | `OPENCODE_TOOLS_UNATTENDED`        | no person can answer: a write runs only under a grant that covers it; off by default                                                |
+| `grants_dir`        | `--grants-dir`        | `OPENCODE_TOOLS_GRANTS_DIR`        | where grants and their use are kept; default `$XDG_STATE_HOME/opencode-tools/grants`, else `~/.local/state/opencode-tools/grants`   |
+| `tools`             | `--tools`             | `OPENCODE_TOOLS_TOOLS`             | single tools to add by ID, whatever their toolset                                                                                   |
+| `exclude_tools`     | `--exclude-tools`     | `OPENCODE_TOOLS_EXCLUDE_TOOLS`     | single tools to remove by ID; wins over `tools` and `toolsets`                                                                      |
+| `confirm`           | `--confirm`           | `OPENCODE_TOOLS_CONFIRM`           | MCP server only: `harness` (default) or `elicitation`, as the conventions say                                                       |
+| `caller`            | `--caller`            | `OPENCODE_TOOLS_CALLER`            | MCP server and command line: whose runs these are, at most 200 characters; unset, the MCP client's name, else `mcp`, or `cli`       |
+| `language`          | `--language`          | `OPENCODE_TOOLS_LANGUAGE`          | Hermes only: the approval prompt's language, such as `ja`                                                                           |
+| `emoji`             | —                     | —                                  | Hermes only: the emoji shown beside each toolset, by toolset name (`""` for none)                                                   |
+| `require_plugins`   | —                     | —                                  | Hermes only: the plugins that must be loaded; while one is not, every write is refused before it is approved                        |
+| `roles`             | `--roles`             | `OPENCODE_TOOLS_ROLES`             | the roles a run can start under, as JSON; unset, `plan` (read-only) and `build` (write), OpenCode's own agents                      |
+| `rules`             | `--rules`             | `OPENCODE_TOOLS_RULES`             | permission rules of your own for a run, per policy, as JSON; unset, none                                                            |
+| `note`              | `--note`              | `OPENCODE_TOOLS_NOTE`              | text added to what every run is told; unset, none                                                                                   |
+| `never_approve`     | `--never-approve`     | `OPENCODE_TOOLS_NEVER_APPROVE`     | action patterns (`*` for any text) a request for which can only be rejected; unset, none                                            |
+| `read_roots`        | `--read-roots`        | `OPENCODE_TOOLS_READ_ROOTS`        | directories a read-only run may read outside its worktree; unset, none                                                              |
+| `output_roots`      | `--output-roots`      | `OPENCODE_TOOLS_OUTPUT_ROOTS`      | where a run's output directory may sit; unset, a run has none                                                                       |
+| `protected_dirs`    | `--protected-dirs`    | `OPENCODE_TOOLS_PROTECTED_DIRS`    | checkouts no write run may start in; unset, none                                                                                    |
+| `worktree_root`     | `--worktree-root`     | `OPENCODE_TOOLS_WORKTREE_ROOT`     | where a run's worktree is made, as an absolute path; unset, `opencode-tools/worktrees` under `XDG_DATA_HOME`, else `~/.local/share` |
+| `allowed_providers` | `--allowed-providers` | `OPENCODE_TOOLS_ALLOWED_PROVIDERS` | the providers a start can name a model of, by id as OpenCode lists them; unset, a start can name none                               |
+| `caller_models`     | `--caller-models`     | `OPENCODE_TOOLS_CALLER_MODELS`     | the models the calling agent answers with, each with or without its provider; unset, no run is refused for its model                |
+| `wait_seconds`      | `--wait-seconds`      | `OPENCODE_TOOLS_WAIT_SECONDS`      | how long one call may take as a whole, a wait included, in seconds; default 50, 1 to 3300                                           |
 
 The settings from `roles` down are the package's own, and each arrives with
 the tools that read it. `roles` and `rules` are maps: a mapping in Hermes's
 configuration, and JSON text in a flag or a variable. A role names an
-OpenCode agent and a policy, with an optional model and note:
+OpenCode agent and a policy, with an optional model, alternate,
+`caller_model` and note:
 
 ```json
 {
   "plan": { "agent": "plan", "policy": "read-only" },
-  "build": { "agent": "build", "policy": "write", "model": "<provider>/<model>#<variant>" }
+  "build": {
+    "agent": "build",
+    "policy": "write",
+    "model": "<provider>/<model>#<variant>",
+    "alternate": "<provider>/<model>"
+  }
 }
 ```
+
+A role's `model` is what its runs use; without one they use the agent's own
+model, else the service's default. Its `alternate` is a second model for
+when the first is refused for a limit: nothing switches to it by itself.
+A role's own model and alternate need no entry in `allowed_providers`, which
+says what else a start can name.
 
 A role's name is a lowercase letter followed by up to 23 lowercase letters,
 digits or underscores, and there are at most 20 roles. A role that breaks the
@@ -652,7 +708,10 @@ shape is refused when the settings are read, so no tool is registered until
 it is fixed.
 
 Under Hermes each session is a caller of its own: the plugin passes the
-session's id and has no `caller` setting.
+session's id and has no `caller` setting. It also passes the model the
+session last answered with, added to `caller_models`, so the refusal of the
+caller's own model works there with nothing configured, and follows a
+fallback or a model changed in the middle of a conversation.
 
 `OPENCODE_TOOLS_GRANT_KEY` is a variable only, never a flag or a setting. Use
 at least 32 characters, for example from `openssl rand -hex 32`,

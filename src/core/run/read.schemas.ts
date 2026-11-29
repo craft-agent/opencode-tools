@@ -187,6 +187,18 @@ export const runReadOutput = z.object({
     .describe("The text of the newest reply of the newest turn that ended without an error, when there is one."),
   result_truncated: z.boolean().optional().describe("True when `result` was cut."),
   error: errorSchema.optional().describe("State `failed`: the error the turn ended with."),
+  limit: z
+    .boolean()
+    .optional()
+    .describe(
+      "Methods `get` and `wait`: present and true when the run's turn failed for a limit of its provider, or its own session keeps retrying for one.",
+    ),
+  alternate: z
+    .string()
+    .optional()
+    .describe(
+      "With `limit`: the model to give the next start as `model`, the alternate of the role the run is bound to, when that role has one and the session is not on it already.",
+    ),
   resumes: z
     .boolean()
     .optional()
@@ -231,6 +243,8 @@ export const runStateOutput = runReadOutput.pick({
   result: true,
   result_truncated: true,
   error: true,
+  limit: true,
+  alternate: true,
   resumes: true,
   message: true,
 })

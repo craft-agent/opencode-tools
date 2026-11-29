@@ -70,7 +70,7 @@ export async function readReady(
   service: ServiceConnection,
   ctx: Pick<ToolContext, "signal" | "runtime">,
 ): Promise<ServiceReadOutput> {
-  const { directory, role: checkedRole } = checked
+  const { directory, role: checkedRole, named, allowedProviders, callerModels } = checked
   const { name, role } = checkedRole
   const location = { location: { directory } }
   const { client } = service
@@ -96,7 +96,7 @@ export async function readReady(
   if (!repository) {
     findings.push({ code: "not_a_repository", message: `${cleaned(directory)} is not in a Git repository.` })
   }
-  const resolved = resolveRole(name, role, agents, models, fallback)
+  const resolved = resolveRole({ name, role, agents, models, fallback, named, allowedProviders, callerModels })
   findings.push(...resolved.findings)
 
   const base = { method: "ready" as const, service_started: service.started, directory, role: name, findings }

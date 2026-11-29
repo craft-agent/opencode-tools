@@ -9,7 +9,7 @@ const METHOD_ARGUMENTS: Readonly<Record<ServiceMethod, readonly ArgumentName[]>>
   agents: ["directory"],
   providers: ["directory"],
   models: ["directory", "provider", "match"],
-  ready: ["directory", "role"],
+  ready: ["directory", "role", "model"],
 }
 
 /** The argument rules of `opencode_service_read`'s methods: what a method refuses, and what it requires. */

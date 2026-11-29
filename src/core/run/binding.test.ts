@@ -1,8 +1,11 @@
 import { describe, expect, test } from "bun:test"
+import { MAX_ROLES } from "../role"
+import { MAX_MODEL_TEXT } from "../service/schemas"
 import {
   BINDING_KEY,
   STARTING_MS,
   bindingOf,
+  choiceOf,
   isStarting,
   sameBinding,
   unmarked,
@@ -14,6 +17,11 @@ import {
 const binding: Binding = { v: 1, caller: "c1", role: "plan", repository: "/repo/.git", branch: "main" }
 const marked: Binding = { ...binding, starting: { at: 1000, token: "t1" } }
 const moved: Binding = { ...binding, moved: 2000 }
+const chosen: Binding = {
+  ...binding,
+  choices: { plan: "acme/model-2", build: "globex/model-1#high" },
+  model: "acme/model-2",
+}
 
 describe("withBinding and bindingOf", () => {
   test("round trip, with and without a mark, a move and on a detached HEAD", () => {
@@ -48,6 +56,22 @@ describe("withBinding and bindingOf", () => {
     const metadata = { a: 1 }
     withBinding(metadata, binding)
     expect(metadata).toEqual({ a: 1 })
+  })
+
+  test("round trips the choices and the model the tools last set", () => {
+    for (const each of [chosen, { ...chosen, model: "acme/model-1#high" }, { ...marked, ...chosen, moved: 2000 }]) {
+      expect(bindingOf(withBinding(undefined, each))).toEqual(each)
+    }
+  })
+
+  test("writes `choices` and `model` only when there are some, as a copy", () => {
+    const keys = (value: Binding) => Object.keys(withBinding(undefined, value)[BINDING_KEY] as object)
+    expect(keys(binding)).not.toContain("choices")
+    expect(keys(binding)).not.toContain("model")
+    expect(keys({ ...binding, choices: {} })).not.toContain("choices")
+    const written = withBinding(undefined, chosen)[BINDING_KEY] as { choices: object }
+    expect(written.choices).toEqual(chosen.choices!)
+    expect(written.choices).not.toBe(chosen.choices!)
   })
 })
 
@@ -86,6 +110,56 @@ describe("bindingOf", () => {
   test("drops keys it does not know", () => {
     expect(bindingOf(stored({ ...marked, extra: 1 }))).toEqual(marked)
   })
+
+  test("keeps the binding when its choices or its model are malformed", () => {
+    for (const bad of [null, "x", 5, [], ["acme/model-1"], { plan: 5 }, { plan: "nomodel" }, { Plan: "acme/m" }, {}]) {
+      expect(bindingOf(stored({ ...binding, choices: bad }))).toEqual(binding)
+    }
+    for (const bad of [null, 5, {}, "nomodel", "acme/", "acme/m#", "acme/m x", `acme/${"m".repeat(MAX_MODEL_TEXT)}`]) {
+      expect(bindingOf(stored({ ...binding, model: bad }))).toEqual(binding)
+    }
+  })
+
+  test("keeps of the choices only the entries of a role name that name a model of a size a start writes", () => {
+    const long = `acme/${"m".repeat(MAX_MODEL_TEXT)}`
+    const choices = {
+      plan: "acme/model-1",
+      Bad: "acme/model-1",
+      "1st": "acme/model-1",
+      build: 5,
+      other: "nomodel",
+      huge: long,
+      last: "acme/model-2#high",
+    }
+    expect(bindingOf(stored({ ...binding, choices }))).toEqual({
+      ...binding,
+      choices: { plan: "acme/model-1", last: "acme/model-2#high" },
+    })
+  })
+
+  test("keeps the model of a size a start writes, and drops one longer", () => {
+    const longest = `a/${"m".repeat(MAX_MODEL_TEXT - 2)}`
+    expect(bindingOf(stored({ ...binding, model: longest }))?.model).toBe(longest)
+    expect(bindingOf(stored({ ...binding, model: `${longest}m` }))?.model).toBeUndefined()
+  })
+
+  test("keeps the first MAX_ROLES choices", () => {
+    const choices = Object.fromEntries(
+      Array.from({ length: MAX_ROLES + 5 }, (_, index) => [`r${index}`, "acme/model-1"]),
+    )
+    const kept = bindingOf(stored({ ...binding, choices }))?.choices
+    expect(Object.keys(kept!)).toEqual(Object.keys(choices).slice(0, MAX_ROLES))
+  })
+})
+
+describe("choiceOf", () => {
+  test("is the model written for the role, and undefined for another or without choices", () => {
+    expect(choiceOf(chosen, "plan")).toBe("acme/model-2")
+    expect(choiceOf(chosen, "other")).toBeUndefined()
+    expect(choiceOf(chosen, "constructor")).toBeUndefined()
+    expect(choiceOf(binding, "plan")).toBeUndefined()
+    expect(choiceOf(undefined, "plan")).toBeUndefined()
+  })
 })
 
 describe("sameBinding", () => {
@@ -93,6 +167,13 @@ describe("sameBinding", () => {
     expect(sameBinding(binding, { ...binding })).toBe(true)
     expect(sameBinding(marked, { ...marked, starting: { ...marked.starting! } })).toBe(true)
     expect(sameBinding(undefined, undefined)).toBe(true)
+  })
+
+  test("is true for the same choices in another order, and for none written either way", () => {
+    expect(sameBinding(chosen, { ...chosen, choices: { build: "globex/model-1#high", plan: "acme/model-2" } })).toBe(
+      true,
+    )
+    expect(sameBinding(binding, { ...binding, choices: {} })).toBe(true)
   })
 
   test("is false when any field or the mark differs", () => {
@@ -106,8 +187,22 @@ describe("sameBinding", () => {
       { ...marked, starting: { at: 1000, token: "t2" } },
       moved,
       { ...moved, moved: 2001 },
+      chosen,
+      { ...binding, model: "acme/model-1" },
+      { ...binding, choices: { plan: "acme/model-1" } },
     ]) {
       expect(sameBinding(binding, other)).toBe(false)
+    }
+    const others: Binding[] = [
+      { ...chosen, choices: { plan: "acme/model-2" } },
+      { ...chosen, choices: { plan: "acme/model-2", build: "globex/model-2" } },
+      { ...chosen, choices: { plan: "acme/model-2", other: "globex/model-1#high" } },
+      { ...chosen, choices: { plan: "acme/model-2", build: "globex/model-1#high", other: "acme/model-1" } },
+      { ...chosen, model: "acme/model-1" },
+      binding,
+    ]
+    for (const other of others) {
+      expect(sameBinding(chosen, other)).toBe(false)
     }
     expect(sameBinding(binding, undefined)).toBe(false)
     expect(sameBinding(undefined, binding)).toBe(false)

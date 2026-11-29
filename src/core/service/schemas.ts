@@ -1,5 +1,6 @@
 import { z } from "zod"
-import type { Role, Roles } from "../role"
+import { CALLER_MODEL_VALUES, type Role, type Roles } from "../role"
+import type { ModelRef } from "./resolve"
 
 /** The methods of `opencode_service_read`, in the order the schema lists them; a method is added here, in `arguments.ts`, in `CheckedCall` and in the dispatch of `read.ts`. */
 export const SERVICE_METHODS = ["status", "agents", "providers", "models", "ready"] as const
@@ -19,6 +20,8 @@ export const MAX_DESCRIPTION = 300
 export const MAX_MATCH = 100
 /** The most code points of an agent's, a provider's, a model's or a variant's id a result keeps: a cut id could not be used in a later call. */
 export const MAX_ID = 200
+/** The most characters of a model as an argument, a setting or a binding writes it, `<provider>/<model>` with an optional `#<variant>`. */
+export const MAX_MODEL_TEXT = 2 * MAX_ID + 2
 /** The most characters the entries of one list take as JSON. */
 export const MAX_LIST_CHARS = 20_000
 
@@ -31,8 +34,11 @@ export const FINDING_CODES = [
   "agent_missing",
   "agent_not_primary",
   "agent_hidden",
+  "provider_not_allowed",
   "model_unavailable",
+  "model_no_tools",
   "variant_unavailable",
+  "callers_model",
   "no_model",
 ] as const
 
@@ -58,7 +64,9 @@ export const serviceReadInput = z.object({
     .min(1)
     .max(MAX_ID)
     .optional()
-    .describe("Method `models`, required there: a provider's id as `providers` lists it."),
+    .describe(
+      "Method `models`: a provider's id as `providers` lists it; left out, the models a start can name are listed.",
+    ),
   match: z
     .string()
     .min(1)
@@ -71,13 +79,33 @@ export const serviceReadInput = z.object({
     .max(MAX_ROLE_NAME)
     .optional()
     .describe("Method `ready`, required there: a role's name as `status` lists it."),
+  model: z
+    .string()
+    .min(1)
+    .max(MAX_MODEL_TEXT)
+    .optional()
+    .describe(
+      "Method `ready`: the model a start would name, written `<provider>/<model>` with an optional `#<variant>`; left out, the role's own is checked.",
+    ),
 })
 
 const roleSchema = z.object({
   name: z.string(),
   agent: z.string().describe("The OpenCode agent the role runs."),
   policy: z.enum(policies),
-  model: z.string().nullable().describe("The role's model written `<provider>/<model>`; null when it names none."),
+  model: z
+    .string()
+    .nullable()
+    .describe(
+      "The role's model written `<provider>/<model>`, with `#<variant>` when it has one; null when it names none.",
+    ),
+  alternate: z
+    .string()
+    .nullable()
+    .describe("The model to name when the role's model is refused for a limit; null when the role has none."),
+  caller_model: z
+    .enum(CALLER_MODEL_VALUES)
+    .describe("Whether a run under the role may use the model its caller answers with."),
 })
 
 const agentSchema = z.object({
@@ -97,9 +125,17 @@ const providerSchema = z.object({
 
 const modelSchema = z.object({
   id: z.string().describe("The model's id, the `<model>` of `<provider>/<model>`."),
+  provider: z.string().describe("The model's provider, the `<provider>` of `<provider>/<model>`."),
   name: z.string(),
   status: z.string().describe("`active`, `beta`, `alpha` or `deprecated`."),
+  tools: z.boolean().describe("False for a model that cannot call tools: no run starts on it."),
   variants: z.array(z.string()).describe(`The ids of the model's variants, at most ${MAX_VARIANTS}.`),
+  callers_own: z
+    .boolean()
+    .optional()
+    .describe(
+      "Present and true for a model the caller answers with: a run is refused on it unless its role allows it.",
+    ),
 })
 
 const findingSchema = z.object({
@@ -115,6 +151,18 @@ export const serviceReadOutput = z.object({
     .array(roleSchema)
     .optional()
     .describe("Method `status`: the roles a run can start under, in the order they are configured."),
+  allowed_providers: z
+    .array(z.string())
+    .optional()
+    .describe(
+      "Methods `status` and `models`: the providers a caller may name a model of, as the `allowed_providers` setting holds them; empty when a caller can name none.",
+    ),
+  caller_models: z
+    .array(z.string())
+    .optional()
+    .describe(
+      "Method `status`: the models the caller answers with, as the `caller_models` setting names them; a run is refused on one of them unless its role's `caller_model` is `allow`. Empty when none is known: nothing is refused then.",
+    ),
   directory: z
     .string()
     .optional()
@@ -127,11 +175,16 @@ export const serviceReadOutput = z.object({
     .array(providerSchema)
     .optional()
     .describe("Method `providers`: the providers the service can use in the directory."),
-  provider: z.string().optional().describe("Method `models`: the provider whose models are listed."),
+  provider: z
+    .string()
+    .optional()
+    .describe("Method `models`: the provider whose models are listed, when one was given."),
   models: z
     .array(modelSchema)
     .optional()
-    .describe("Method `models`: the provider's models, newest first, that match `match` when it is given."),
+    .describe(
+      "Method `models`: the provider's models, or the models a start can name, in the service's order, that match `match` when it is given.",
+    ),
   total: z
     .number()
     .optional()
@@ -157,11 +210,25 @@ export type ServiceReadOutput = z.infer<typeof serviceReadOutput>
  * resolved: nothing about it can be refused once the service is connected.
  */
 export type CheckedCall =
-  | { method: "status"; roles: Roles }
+  | { method: "status"; roles: Roles; allowedProviders: readonly string[]; callerModels: readonly string[] }
   | { method: "agents"; directory: string }
   | { method: "providers"; directory: string }
-  | { method: "models"; directory: string; provider: string; match?: string }
-  | { method: "ready"; directory: string; role: { name: string; role: Role } }
+  | {
+      method: "models"
+      directory: string
+      provider?: string
+      match?: string
+      allowedProviders: readonly string[]
+      callerModels: readonly string[]
+    }
+  | {
+      method: "ready"
+      directory: string
+      role: { name: string; role: Role }
+      named?: ModelRef
+      allowedProviders: readonly string[]
+      callerModels: readonly string[]
+    }
 
 /** The checked call of one method. */
 export type CallOf<Method extends ServiceMethod> = Extract<CheckedCall, { method: Method }>

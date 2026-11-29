@@ -16,6 +16,7 @@ import type {
   SessionMessageToolStateError,
 } from "@opencode/client"
 import { endTurn, startTurn, SUBAGENT_DESCRIPTION } from "./testing.lifecycle"
+import { failUnrouted } from "./testing.models"
 import type { FakePlayer } from "./testing.play"
 import type { Call, FakeReply, FakeSession } from "./testing.sessions"
 
@@ -70,7 +71,9 @@ function sendReport(context: ControlContext, target: FakeSession, report: Report
     payload: { text, description, metadata: {} },
     delivery: "steer",
   } satisfies SessionInboxSynthetic)
-  if (!context.state.active.includes(target.id)) startTurn(context.state, target, now)
+  if (context.state.active.includes(target.id)) return
+  startTurn(context.state, target, now)
+  failUnrouted(context.state, target, now)
 }
 
 /** Settles the newest assistant message that is not completed as the service does when its step is cut off: completed now, finished with an error, and its running tool calls failed. */

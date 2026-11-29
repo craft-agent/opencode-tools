@@ -1,7 +1,8 @@
 import { describe, expect, test } from "bun:test"
+import type { ToolOptions } from "../tool"
 import { MAX_LISTED, MAX_NAME, MAX_VARIANTS } from "./schemas"
 import { CWD, failure, modelLike, read, setup, variantsOf } from "./read.testing"
-import type { FakeServiceState } from "./testing"
+import { fakeModel, type FakeServiceState } from "./testing"
 
 const PROVIDERS: FakeServiceState["providers"] = [
   { id: "acme", name: "Acme", activation: "enabled", package: "acme-sdk" },
@@ -79,10 +80,18 @@ describe("models", () => {
       directory: CWD,
       provider: "acme",
       models: [
-        { id: "model-1", name: "Acme model-1", status: "active", variants: [] },
-        { id: "model-2", name: "Acme model-2", status: "beta", variants: ["low", "high"] },
-        { id: "other", name: "Fancy Thing", status: "active", variants: [] },
+        { id: "model-1", provider: "acme", name: "Acme model-1", status: "active", tools: true, variants: [] },
+        {
+          id: "model-2",
+          provider: "acme",
+          name: "Acme model-2",
+          status: "beta",
+          tools: true,
+          variants: ["low", "high"],
+        },
+        { id: "other", provider: "acme", name: "Fancy Thing", status: "active", tools: true, variants: [] },
       ],
+      allowed_providers: [],
       total: 3,
       truncated: false,
     })
@@ -146,6 +155,92 @@ describe("models", () => {
     const { ctx } = setup({ state })
     const result = await read({ method: "models", provider: "globex" }, ctx)
     expect(result.models!.map((model) => model.id)).toEqual(["model-3"])
+  })
+
+  test("a provider's models include those that cannot call tools, with tools false", async () => {
+    const { ctx } = setup({
+      state: { providers: PROVIDERS, models: [fakeModel("model-1"), fakeModel("tiny", { tools: false })] },
+    })
+    const result = await read({ method: "models", provider: "acme" }, ctx)
+    expect(result.models!.map((model) => [model.id, model.tools])).toEqual([
+      ["model-1", true],
+      ["tiny", false],
+    ])
+  })
+
+  describe("without a provider", () => {
+    const named = (allowed: unknown) => ({ options: { allowed_providers: allowed } as ToolOptions })
+    const mixed = {
+      providers: PROVIDERS,
+      models: [
+        fakeModel("model-1"),
+        fakeModel("tiny", { tools: false }),
+        fakeModel("model-3", { providerID: "globex" }),
+        fakeModel("model-4", { providerID: "unused" }),
+      ],
+    }
+
+    test("lists nothing, and says so, when no provider is allowed", async () => {
+      const { ctx } = setup({ state: mixed })
+      const result = await read({ method: "models" }, ctx)
+      expect(result).toMatchObject({ models: [], allowed_providers: [], total: 0, truncated: false })
+      expect("provider" in result).toBe(false)
+    })
+
+    test("lists the models of the allowed providers that can call tools", async () => {
+      const { ctx } = setup({ state: mixed, ctx: named(["acme", "globex"]) })
+      const result = await read({ method: "models" }, ctx)
+      expect(result.allowed_providers).toEqual(["acme", "globex"])
+      expect(result.models).toEqual([
+        { id: "model-1", provider: "acme", name: "Acme model-1", status: "active", tools: true, variants: [] },
+        { id: "model-3", provider: "globex", name: "Acme model-3", status: "active", tools: true, variants: [] },
+      ])
+      expect(result.total).toBe(2)
+    })
+
+    test("match applies", async () => {
+      const { ctx } = setup({ state: mixed, ctx: named(["acme", "globex"]) })
+      const result = await read({ method: "models", match: "model-3" }, ctx)
+      expect(result.models!.map((model) => model.id)).toEqual(["model-3"])
+      expect(result.total).toBe(1)
+    })
+  })
+
+  describe("the caller's own models", () => {
+    const own = {
+      providers: PROVIDERS,
+      models: [
+        modelLike("model-1"),
+        modelLike("model-2"),
+        modelLike("model-2-fast", { modelID: "model-2" }),
+        modelLike("model-2", { providerID: "globex" }),
+      ],
+    }
+    const withCaller = (callerModels: string[]) => ({
+      state: own,
+      ctx: { options: { allowed_providers: ["acme", "globex"], caller_models: callerModels } as ToolOptions },
+    })
+    const marked = (result: Awaited<ReturnType<typeof read>>) =>
+      result.models!.filter((model) => model.callers_own === true).map((model) => `${model.provider}/${model.id}`)
+
+    test("are marked in both forms of the listing, a speed tier with the model it is", async () => {
+      const { ctx } = setup(withCaller(["model-2-fast"]))
+      const expected = ["acme/model-2", "acme/model-2-fast", "globex/model-2"]
+      expect(marked(await read({ method: "models", provider: "acme" }, ctx))).toEqual(expected.slice(0, 2))
+      expect(marked(await read({ method: "models" }, ctx))).toEqual(expected)
+    })
+
+    test("a model named with its provider marks the same model of another provider, and not a different one", async () => {
+      const { ctx } = setup(withCaller(["acme/model-1"]))
+      expect(marked(await read({ method: "models" }, ctx))).toEqual(["acme/model-1"])
+    })
+
+    test("with no caller model known, nothing is marked and the field is absent", async () => {
+      const { ctx } = setup(withCaller([]))
+      const result = await read({ method: "models" }, ctx)
+      expect(result.models).toHaveLength(4)
+      expect(result.models!.every((model) => !("callers_own" in model))).toBe(true)
+    })
   })
 
   test("keeps the first 100 and counts the matches", async () => {

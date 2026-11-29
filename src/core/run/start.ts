@@ -1,21 +1,24 @@
 import { startDeadline } from "../deadline"
 import { isToolError } from "../errors"
-import { modelText, type Policy, type Role } from "../role"
+import { modelText, type Policy } from "../role"
 import { runtimeOf } from "../runtime"
 import { withService, type ServiceConnection } from "../service/connect"
 import { loadLocation } from "../service/location"
+import { allowedProvidersOf, callerModelsOf } from "../service/options"
 import type { SessionEntry } from "../service/reply"
 import type { ToolContext } from "../tool"
 import { bindingOf } from "./binding"
 import { noteFor } from "./note"
 import { noteOf } from "./options"
 import { refuseBusy, refuseRivalStart } from "./start.busy"
-import { checkStart } from "./start.checks"
-import { bindingFor, modelOfStart, resolveStartRole, rulesetFor } from "./start.plan"
+import { checkStart, type CheckedStart } from "./start.checks"
+import { resolveStartRole } from "./start.model"
+import { bindingFor, rulesetFor } from "./start.plan"
 import { UNCONFIRMED_ADMISSION, placeNote, sendBrief, textOf } from "./start.prompt"
 import type { NotePlace, StartInput, StartOutput, StartState } from "./start.schemas"
 import {
   createSession,
+  forgetModel,
   forkSession,
   reconfigureSession,
   readBack,
@@ -26,7 +29,7 @@ import {
 import { continuedTarget, newTarget, type StartTarget } from "./start.target"
 
 /** What every step of one start needs. */
-type StartCall = { args: StartInput; ctx: ToolContext; policy: Policy; name: string; role: Role }
+type StartCall = CheckedStart & { args: StartInput; ctx: ToolContext; policy: Policy }
 
 /**
  * Starts a run under a role, or continues one, and returns once the brief is
@@ -42,8 +45,7 @@ type StartCall = { args: StartInput; ctx: ToolContext; policy: Policy; name: str
  */
 export async function startRun(args: StartInput, ctx: ToolContext, policy: Policy): Promise<StartOutput> {
   const deadline = startDeadline(ctx)
-  const { name, role } = checkStart(args, policy, ctx)
-  const call: StartCall = { args, ctx, policy, name, role }
+  const call: StartCall = { ...checkStart(args, policy, ctx), args, ctx, policy }
   const { session: sessionID } = args
   if (sessionID === undefined) {
     const target = await newTarget(args, ctx, policy, deadline)
@@ -70,7 +72,7 @@ async function setUpSession(
   try {
     await reconfigureSession(service, session, setup)
   } catch (error) {
-    if (copied) await removeSession(service, session.id)
+    await (copied ? removeSession(service, session.id) : forgetModel(service, session))
     throw error
   }
   return session.id
@@ -78,15 +80,29 @@ async function setUpSession(
 
 /** The steps of a start once the service is connected and the worktree is known. */
 async function proceed(service: ServiceConnection, target: StartTarget, call: StartCall): Promise<StartOutput> {
-  const { args, ctx, policy, name, role } = call
+  const { args, ctx, policy, name, role, named } = call
   const { worktree, directory, session: source } = target
   await loadLocation(service, directory, ctx)
-  const resolved = await resolveStartRole(service, directory, name, role)
+  const sourceBinding = bindingOf(source?.metadata)
+  const held = source && { model: source.model, binding: sourceBinding }
+  const resolved = await resolveStartRole(service, directory, {
+    name,
+    role,
+    allowedProviders: allowedProvidersOf(ctx.options),
+    callerModels: callerModelsOf(ctx.options),
+    held,
+    ...(named !== undefined && { named }),
+  })
   await refuseBusy(service, { policy, worktree, session: source })
 
   const ruleset = await rulesetFor(service, policy, ctx)
-  const continued = args.fork === true ? undefined : source
-  const binding = bindingFor(ctx, name, worktree, bindingOf(continued?.metadata))
+  const binding = bindingFor(ctx, worktree, {
+    role: name,
+    previous: args.fork === true ? undefined : sourceBinding,
+    source: sourceBinding,
+    named,
+    resolved,
+  })
   const note = noteFor(policy, noteOf(ctx.options), role.note)
 
   const copy = args.fork === true && source !== undefined ? await forkSession(service, source.id) : undefined
@@ -96,7 +112,7 @@ async function proceed(service: ServiceConnection, target: StartTarget, call: St
   const created = session === undefined || forked
   const setup: SessionSetup = {
     agent: resolved.agent,
-    model: modelOfStart(role, resolved.model, session),
+    model: resolved.model,
     ruleset,
     binding,
     directory,
@@ -130,6 +146,8 @@ async function proceed(service: ServiceConnection, target: StartTarget, call: St
     agent: setup.agent,
     policy,
     model: modelText(setup.model),
+    model_from: resolved.from,
+    ...(resolved.dropped !== undefined && { choice_dropped: resolved.dropped }),
     directory,
     branch: worktree.branch,
     state,

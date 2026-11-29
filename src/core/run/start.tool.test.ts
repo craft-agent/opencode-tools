@@ -145,7 +145,7 @@ describe("describe", () => {
     expect(runtime.started).toEqual([])
   })
 
-  test("shows the role's model as written and the session to continue", async () => {
+  test("shows the role's model as written, after its choice, and the session to continue", async () => {
     const roles = { deep: { agent: "plan", policy: "read-only", model: "acme/model-2#high" } }
     const { ctx } = await startSetup({ options: { roles } })
     const description = await wholeCallDescription(
@@ -153,17 +153,40 @@ describe("describe", () => {
       { role: "deep", brief: BRIEF, session: "ses_mine" },
       ctx,
     )
-    expect(description?.facts).toContainEqual({ label: "Model", value: "acme/model-2#high" })
+    expect(description?.facts).toContainEqual({
+      label: "Model",
+      value: "the role's choice on the session, else acme/model-2#high",
+    })
     expect(description?.facts).toContainEqual({ label: "Session", value: "ses_mine" })
   })
 
-  test("says that a continued session keeps its model when the role names none", async () => {
-    const { ctx } = await startSetup()
-    const args = { role: "plan", brief: BRIEF, session: "ses_mine" }
-    expect((await wholeCallDescription(opencodeRunStart, args, ctx))?.facts).toContainEqual({
+  test("says that a continued session runs on its role's choice, else on the role's model or what stands for it", async () => {
+    const roles = {
+      plan: { agent: "plan", policy: "read-only" },
+      deep: { agent: "plan", policy: "read-only", model: "acme/model-2" },
+    }
+    const { ctx } = await startSetup({ options: { roles } })
+    const fact = async (role: string) =>
+      (await wholeCallDescription(opencodeRunStart, { role, brief: BRIEF, session: "ses_mine" }, ctx))?.facts
+    expect(await fact("plan")).toContainEqual({
       label: "Model",
-      value: "the session's own",
+      value: "the role's choice on the session, else the agent's, else the service's default",
     })
+    expect(await fact("deep")).toContainEqual({
+      label: "Model",
+      value: "the role's choice on the session, else acme/model-2",
+    })
+  })
+
+  test("shows the model the call names, as written, for a new, a continued and a forked session", async () => {
+    const { ctx } = await startSetup()
+    const named = { role: "plan", brief: BRIEF, model: "acme/model-2#low" }
+    for (const extra of [{}, { session: "ses_mine" }, { session: "ses_mine", fork: true }]) {
+      expect((await wholeCallDescription(opencodeRunStart, { ...named, ...extra }, ctx))?.facts).toContainEqual({
+        label: "Model",
+        value: "acme/model-2#low",
+      })
+    }
   })
 
   test("says that the run starts on a fork, and of which session", async () => {
@@ -171,7 +194,10 @@ describe("describe", () => {
     const args = { role: "plan", brief: BRIEF, session: "ses_mine", fork: true }
     const description = await wholeCallDescription(opencodeRunStart, args, ctx)
     expect(description?.facts).toContainEqual({ label: "Session", value: "a fork of ses_mine" })
-    expect(description?.facts).toContainEqual({ label: "Model", value: "the session's own" })
+    expect(description?.facts).toContainEqual({
+      label: "Model",
+      value: "the role's choice on the session, else the agent's, else the service's default",
+    })
     const continued = await wholeCallDescription(opencodeRunStart, { ...args, fork: false }, ctx)
     expect(continued?.facts).toContainEqual({ label: "Session", value: "ses_mine" })
   })

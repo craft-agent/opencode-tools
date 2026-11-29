@@ -25,13 +25,13 @@ says what it was waiting for; calling again usually finds the service ready.
 
 ## Methods
 
-| `method`    | Requires   | May take             | Returns                                                         |
-| ----------- | ---------- | -------------------- | --------------------------------------------------------------- |
-| `status`    |            |                      | `version`, and `roles` with each role's agent, policy and model |
-| `agents`    |            | `directory`          | the directory's `agents`, subagents and hidden ones included    |
-| `providers` |            | `directory`          | the `providers` the service can use there, with a model count   |
-| `models`    | `provider` | `directory`, `match` | the `models` of one provider, newest first, with their variants |
-| `ready`     | `role`     | `directory`          | `ready`, a one-line `summary` and the `findings`                |
+| `method`    | Requires | May take                         | Returns                                                                                                                             |
+| ----------- | -------- | -------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------- |
+| `status`    |          |                                  | `version`, the `roles` with each role's agent, policy, model, alternate and `caller_model`, `allowed_providers` and `caller_models` |
+| `agents`    |          | `directory`                      | the directory's `agents`, subagents and hidden ones included                                                                        |
+| `providers` |          | `directory`                      | the `providers` the service can use there, with a model count                                                                       |
+| `models`    |          | `provider`, `directory`, `match` | the `models` of one provider with their variants; without `provider`, the models a start can name                                   |
+| `ready`     | `role`   | `directory`, `model`             | `ready`, a one-line `summary` and the `findings`                                                                                    |
 
 `directory` is an absolute path; left out, it is the call's working
 directory. Agents, providers and models belong to a directory, since a
@@ -44,27 +44,36 @@ not take fails as `invalid_argument` and names it.
    agent and a policy: `read-only` (the run has no edit tools) or `write`
    (the run edits inside its worktree). Its `model` is null when the role names none:
    the run then uses the agent's own model when the service can use it, else
-   the service's default. `status` lists the roles as they are configured
-   and checks none of them: `ready` does that, for one directory.
+   the service's default. Its `alternate` is the model to name when the
+   first is refused for a limit, and `caller_model` says whether it may run
+   on your own model (`refuse` unless the person allowed it).
+   `allowed_providers` are the providers a start can name a model of, and
+   `caller_models` the models the person says you answer with; empty, no
+   run is refused for its model. `status` lists all of this as it is
+   configured and checks none of it: `ready` does that, for one directory.
 2. Call `{"method":"ready","directory":"<path>","role":"<name>"}` for the
    directory and the role the run will use. When `ready` is true, `summary`
    names the agent, the model and the branch, and `findings` is empty. The
    branch is left out on a detached HEAD, and when OpenCode has not read it
-   yet for a directory it just opened.
+   yet for a directory it just opened. Give `model` to check the model a
+   start would name instead of the role's own.
 3. When `ready` is false, report the `findings` as they are and stop: each
    says what is wrong, and none is yours to fix by choosing another role,
    agent or model on your own. A role that is not configured fails as
    `invalid_argument` and lists the roles that are.
 
-| Finding               | Means                                                                                           |
-| --------------------- | ----------------------------------------------------------------------------------------------- |
-| `not_a_repository`    | the directory is not in a Git repository                                                        |
-| `agent_missing`       | the role's agent is not an agent of the directory                                               |
-| `agent_not_primary`   | the role's agent is a subagent, or of another mode that cannot hold a run                       |
-| `agent_hidden`        | the role's agent is one OpenCode keeps for its own use                                          |
-| `model_unavailable`   | the role's model is not one the service can use there                                           |
-| `variant_unavailable` | the model has no such variant; the message lists up to 20 of those it has                       |
-| `no_model`            | the role names no model, its agent has none the service can use, and the service has no default |
+| Finding                | Means                                                                                                   |
+| ---------------------- | ------------------------------------------------------------------------------------------------------- |
+| `not_a_repository`     | the directory is not in a Git repository                                                                |
+| `agent_missing`        | the role's agent is not an agent of the directory                                                       |
+| `agent_not_primary`    | the role's agent is a subagent, or of another mode that cannot hold a run                               |
+| `agent_hidden`         | the role's agent is one OpenCode keeps for its own use                                                  |
+| `provider_not_allowed` | the model named is of a provider the person did not allow, and is not the role's own model or alternate |
+| `model_unavailable`    | the model is not one the service can use there                                                          |
+| `model_no_tools`       | the model cannot call tools, which a run needs                                                          |
+| `variant_unavailable`  | the model has no such variant; the message lists up to 20 of those it has                               |
+| `callers_model`        | the model is one you answer with, and the role does not allow that                                      |
+| `no_model`             | the role names no model, its agent has none the service can use, and the service has no default         |
 
 `ready` true means these checks passed when they were made. It does not
 promise that the provider answers or that the account behind it has quota.
@@ -73,6 +82,10 @@ promise that the provider answers or that the account behind it has quota.
 
 - A model is written `<provider>/<model>`, with `#<variant>` for a variant,
   as OpenCode writes one and as a role's `model` is configured.
+- `models` without a `provider` lists what a start can name: the models of
+  the allowed providers that can call tools. With a `provider` it lists all
+  of that provider's, each with `tools` (false: no run starts on it). A
+  model marked `callers_own` is one you answer with.
 - `providers` and `models` list only what the service can use in the
   directory now. A provider the person has not connected is not listed, and
   nothing here says why: connecting one is the person's step, in OpenCode.

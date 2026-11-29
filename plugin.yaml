@@ -43,7 +43,7 @@ config_schema:
     description: Single tools to remove by id. Wins over tools and toolsets.
   roles:
     type: dict
-    description: 'The roles a run can start under, by name: each an agent and a policy ("read-only" or "write"), with an optional model and note. Defaults to plan and build, OpenCode''s own agents.'
+    description: 'The roles a run can start under, by name: each an agent and a policy ("read-only" or "write"), with an optional model, alternate (a second model for when the first is refused for a limit), caller_model ("refuse" or "allow") and note. Defaults to plan and build, OpenCode''s own agents.'
   wait_seconds:
     type: int
     description: How many seconds one call may take as a whole, a wait included; 1 to 3300. Defaults to 50.
@@ -65,6 +65,12 @@ config_schema:
   worktree_root:
     type: str
     description: Where worktrees are made, as an absolute path; defaults to opencode-tools/worktrees under the user's data directory.
+  allowed_providers:
+    type: list
+    description: The providers a caller may name a model of when it starts a run, by id as OpenCode lists them. Unset, a caller can name no model; a role's own model and alternate need no entry.
+  caller_models:
+    type: list
+    description: The models the calling agent answers with, each with or without its provider. A run is refused on one of them unless its role says caller_model allow; unset, nothing is refused. Hermes adds the conversation's own model by itself.
   language:
     description: The language of the approval card, such as ja. Defaults to Hermes's display language, else English.
   require_plugins:

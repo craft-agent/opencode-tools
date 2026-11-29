@@ -1,14 +1,14 @@
 import { modelText } from "../role"
 import type { ServiceConnection } from "../service/connect"
-import type { RetryEntry } from "../service/reply.run"
 import { MAX_ID } from "../service/schemas"
-import type { ToolContext } from "../tool"
+import type { ToolContext, ToolOptions } from "../tool"
 import type { Binding } from "./binding"
 import { beforeMoves, restsOnMove } from "./moved"
 import { ownedSession } from "./owned"
 import { observeRun, sessionGone, type Observation, type PendingRequest } from "./read.observe"
 import { newestMessages } from "./read.page"
-import { pickRetry, readRetries } from "./read.retry"
+import { limitFields } from "./read.limit"
+import { pickRetry, readRetries, type RunRetry } from "./read.retry"
 import {
   MAX_RESOURCES,
   MAX_RESULT,
@@ -59,7 +59,8 @@ export async function describeRun(
   method: "get" | "wait",
   binding: Binding,
   observed: Observation,
-  handedBack?: RetryEntry,
+  options: ToolOptions | undefined,
+  handedBack?: RunRetry,
 ): Promise<RunReadOutput> {
   const root = observed.fresh ? observed.root : await sessionIfThere(service, observed.root.id)
   if (root === undefined) throw sessionGone()
@@ -89,6 +90,7 @@ export async function describeRun(
     ...(retry !== undefined && { retry: { attempt: retry.attempt, at: retry.at, error: errorOf(retry.error) } }),
     ...(reply !== undefined && { result: reply.text, ...(reply.cut && { result_truncated: true }) }),
     ...(state === "failed" && turn.endError !== undefined && { error: errorOf(turn.endError) }),
+    ...limitFields({ state, endError: turn.endError, retry, binding, model: root.model, options }),
     ...(resumes && { resumes }),
     ...(message !== undefined && { message }),
   }
@@ -104,5 +106,5 @@ export async function readGet(
   const roster = rosterOf(service, [session])
   await roster.refresh()
   const observed = await observeRun(service, roster, session, ctx, { rootFresh: true, readIdleRoot: true })
-  return describeRun(service, "get", binding, observed)
+  return describeRun(service, "get", binding, observed, ctx.options)
 }

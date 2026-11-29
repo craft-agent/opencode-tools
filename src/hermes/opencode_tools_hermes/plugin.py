@@ -5,6 +5,7 @@ from __future__ import annotations
 import logging
 
 from .approval import register_approval
+from .caller_model import HOOK_NAME, CallerModels
 from .context import PluginContext
 from .listing import list_tools
 from . import project
@@ -40,6 +41,10 @@ def register(ctx: PluginContext) -> None:
 
     guard = make_guard(ctx, required_names)
     timeout = call_timeout(wait_seconds_setting(ctx))
-    register_tools(ctx, runtime, tools, flags, emoji_setting(ctx), guard=guard, timeout=timeout)
+    caller_models = CallerModels()
+    register_tools(
+        ctx, runtime, tools, flags, emoji_setting(ctx), guard=guard, timeout=timeout, caller_models=caller_models
+    )
     register_approval(ctx, runtime, tools, language_setting(ctx), [*option_flags(ctx), *grant_flags(ctx)], guard=guard)
+    ctx.register_hook(HOOK_NAME, caller_models.observe)
     register_skills(ctx, runtime.skills_dir, {tool.toolset for tool in tools})

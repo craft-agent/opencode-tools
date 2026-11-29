@@ -1,11 +1,10 @@
 import { runtimeOf } from "../runtime"
 import type { ServiceConnection } from "../service/connect"
-import type { RetryEntry } from "../service/reply.run"
 import type { ToolContext } from "../tool"
 import { ownedSession } from "./owned"
 import { describeRun } from "./read.get"
 import { observeRun, type Observation } from "./read.observe"
-import { handsBack, pickRetry, readRetries } from "./read.retry"
+import { handsBack, pickRetry, readRetries, type RunRetry } from "./read.retry"
 import type { CallOf, RunReadOutput } from "./read.schemas"
 import { rosterOf } from "./roster"
 
@@ -35,7 +34,7 @@ export async function readWait(
   const roster = rosterOf(service, [session])
 
   let observed: Observation | undefined
-  let handedBack: RetryEntry | undefined
+  let handedBack: RunRetry | undefined
   let timedOut = false
   for (let look = 0; ; look += 1) {
     await roster.refresh()
@@ -58,5 +57,5 @@ export async function readWait(
     }
     await rt.sleep(Math.min(WAIT_POLL_MS, leftMs), ctx.signal)
   }
-  return { ...(await describeRun(service, "wait", binding, observed, handedBack)), timed_out: timedOut }
+  return { ...(await describeRun(service, "wait", binding, observed, ctx.options, handedBack)), timed_out: timedOut }
 }

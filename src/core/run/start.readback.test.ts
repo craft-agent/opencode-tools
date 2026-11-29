@@ -147,7 +147,7 @@ describe("another start in the same directory", () => {
     const error = await failure(startReadOnly({ role: "plan", brief: BRIEF, session: "ses_mine" }, setup.ctx))
     expect(error.code).toBe("stale")
     const kept = fakeSession(setup.service, "ses_mine")
-    expect(bindingOf(kept.metadata)).toEqual(expectedBinding(setup))
+    expect(bindingOf(kept.metadata)).toEqual(expectedBinding(setup, "plan", { model: "acme/model-1" }))
     expect(kept.metadata!.other).toBe("kept")
     expect(kept.prompts).toEqual([])
     expect(setup.service.state.sessions).toHaveLength(2)
@@ -163,7 +163,9 @@ describe("the read-back of a continued session", () => {
     const error = await failure(startReadOnly({ role: "plan", brief: BRIEF, session: "ses_mine" }, setup.ctx))
     expect(error.code).toBe("stale")
     expect(error.message).toBe("Another call is continuing session ses_mine; try again in a moment.")
-    expect(bindingOf(fakeSession(setup.service, "ses_mine").metadata)).toEqual(expectedBinding(setup))
+    expect(bindingOf(fakeSession(setup.service, "ses_mine").metadata)).toEqual(
+      expectedBinding(setup, "plan", { model: "acme/model-1" }),
+    )
     expect(requestsTo(setup.service, "/prompt")).toEqual([])
   })
 

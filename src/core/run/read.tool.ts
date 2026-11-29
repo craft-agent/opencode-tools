@@ -74,6 +74,7 @@ export const opencodeRunRead = defineTool({
     "`method` `list` lists the caller's runs, newest first, each with its role, directory, branch and `state`; `directory` keeps the runs of one worktree. " +
     "`get` reads one run's `session`: its `state`, the requests it waits on, the reply of its newest turn as `result` and, for a failed turn, its `error`. " +
     "`wait` is `get` once the run has handed back: it asks at intervals and returns when the run pauses on a request, ends, keeps retrying its provider (`retry`: the third attempt, or at once on a limit or a refused login) or the call's time ends (`timed_out` is then true and the run still `running`: call it again to go on waiting). " +
+    "`limit` true says a failed turn, or the run's own retrying, met a limit of its provider; `alternate` then names the model to give the next start as `model`, when the run's role has one. " +
     `\`messages\` lists the session's newest messages, newest first, \`limit\` of them (1 to ${MAX_MESSAGES}, ${DEFAULT_MESSAGES} unless given). ` +
     `\`changes\` lists the files the session's newest turn changed (at most ${MAX_CHANGED_FILES}), and with \`patches\` true their patches while ${MAX_PATCH_CHARACTERS} characters last; a patch left out says so. ` +
     "A turn's files are read where the turn ran: once that worktree is removed the result has `worktree_gone` and no files, and its changes are on the branch. " +

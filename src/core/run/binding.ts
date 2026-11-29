@@ -1,5 +1,7 @@
 import { z } from "zod"
 import type { JsonValue } from "../errors"
+import { MAX_ROLES, isRoleName, parseModel } from "../role"
+import { MAX_MODEL_TEXT } from "../service/schemas"
 
 /** The key of the package's own entry in a session's metadata. */
 export const BINDING_KEY = "opencode-tools"
@@ -23,10 +25,15 @@ export type Binding = {
   starting?: Starting
   /** The idle time the session had when the tools last moved it; while the session's idle time is still that one, a read looks past the move. */
   moved?: number
+  /** The model a caller named for a role, by role name, each written `<provider>/<model>` with `#<variant>` when it has one. */
+  choices?: Readonly<Record<string, string>>
+  /** The model the tools last set on the session, written the same way: a session on another one was moved by something else. */
+  model?: string
 }
 
 const text = z.string().min(1)
 
+/** `choices` and `model` are read apart from the rest, so that a malformed one never costs the session its binding. */
 const bindingSchema = z.object({
   v: z.literal(BINDING_VERSION),
   caller: text,
@@ -35,23 +42,60 @@ const bindingSchema = z.object({
   branch: z.string().nullable(),
   starting: z.object({ at: z.number().finite(), token: text }).optional(),
   moved: z.number().finite().optional(),
+  choices: z.unknown().optional(),
+  model: z.unknown().optional(),
 })
+
+/** The model a stored value names, as written; undefined when it is not a model of a size a start could have written. */
+function modelOf(value: unknown): string | undefined {
+  if (typeof value !== "string" || value.length > MAX_MODEL_TEXT) return undefined
+  return parseModel(value) === undefined ? undefined : value
+}
+
+/** The choices a stored value holds that a start could have written: at most `MAX_ROLES`, none when no entry is left. */
+function choicesOf(value: unknown): Record<string, string> | undefined {
+  if (typeof value !== "object" || value === null || Array.isArray(value)) return undefined
+  const entries: [string, string][] = []
+  for (const [name, written] of Object.entries(value)) {
+    const model = modelOf(written)
+    if (isRoleName(name) && model !== undefined) entries.push([name, model])
+  }
+  return entries.length === 0 ? undefined : Object.fromEntries(entries.slice(0, MAX_ROLES))
+}
 
 /** The binding in a session's metadata: undefined when there is none, or what is there is not a binding of this version (another shape, another `v`). Never throws. */
 export function bindingOf(metadata: unknown): Binding | undefined {
   if (typeof metadata !== "object" || metadata === null || Array.isArray(metadata)) return undefined
   const parsed = bindingSchema.safeParse((metadata as Record<string, unknown>)[BINDING_KEY])
-  return parsed.success ? parsed.data : undefined
+  if (!parsed.success) return undefined
+  const { choices, model, ...rest } = parsed.data
+  const kept = choicesOf(choices)
+  const last = modelOf(model)
+  return { ...rest, ...(kept !== undefined && { choices: kept }), ...(last !== undefined && { model: last }) }
 }
 
-/** The binding as stored: `starting` and `moved` only when it has them. */
+/** The model a caller named for `role` on the session, as written; undefined when there is none. */
+export function choiceOf(binding: Binding | undefined, role: string): string | undefined {
+  const choices = binding?.choices
+  return choices !== undefined && Object.hasOwn(choices, role) ? choices[role] : undefined
+}
+
+/** The binding as stored: `starting`, `moved`, `choices` and `model` only when it has them. */
 function stored(binding: Binding): Record<string, JsonValue> {
-  const { starting, moved, ...rest } = binding
+  const { starting, moved, choices, model, ...rest } = binding
   return {
     ...rest,
     ...(starting !== undefined && { starting: { ...starting } }),
     ...(moved !== undefined && { moved }),
+    ...(choices !== undefined && Object.keys(choices).length > 0 && { choices: { ...choices } }),
+    ...(model !== undefined && { model }),
   }
+}
+
+function sameChoices(a: Binding["choices"], b: Binding["choices"]): boolean {
+  const left = Object.entries(a ?? {})
+  const right = b ?? {}
+  return left.length === Object.keys(right).length && left.every(([name, model]) => right[name] === model)
 }
 
 /** A session's metadata with the binding set and every other key kept: the service replaces metadata as a whole. */
@@ -73,7 +117,9 @@ export function sameBinding(a: Binding | undefined, b: Binding | undefined): boo
     a.branch === b.branch &&
     a.starting?.at === b.starting?.at &&
     a.starting?.token === b.starting?.token &&
-    a.moved === b.moved
+    a.moved === b.moved &&
+    a.model === b.model &&
+    sameChoices(a.choices, b.choices)
   )
 }
 
@@ -86,6 +132,12 @@ export function withMoved(binding: Binding, idle: number | undefined): Binding {
 /** A binding without its mark. */
 export function unmarked(binding: Binding): Binding {
   const { starting: _starting, ...rest } = binding
+  return rest
+}
+
+/** A binding that names no model the tools set: the next start sets what it resolves. */
+export function withoutModel(binding: Binding): Binding {
+  const { model: _model, ...rest } = binding
   return rest
 }
 

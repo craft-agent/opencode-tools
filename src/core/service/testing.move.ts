@@ -15,6 +15,7 @@ import type {
 } from "@opencode/client"
 import type { ControlContext, ControlRoute } from "./testing.control"
 import { deliverInbox, endTurn, nextMessageId, ROOT_SUBPATH, startTurn, switchLocation } from "./testing.lifecycle"
+import { failUnrouted } from "./testing.models"
 import type { FakePlayer } from "./testing.play"
 import type { Call, FakeReply, FakeSession, FakeSessionState } from "./testing.sessions"
 
@@ -64,7 +65,10 @@ function pendingMoveId(session: FakeSession): string {
 /** Wakes a session that was moved while it was not running: it runs an empty execution, which takes up what waits in its inbox when the service runs prompts and else ends at once as `succeeded`. */
 function wake(state: FakeSessionState, session: FakeSession, now: number): void {
   if (state.runsPrompts && session.inbox.length > 0) {
-    startTurn(state, session, now, deliverInbox)
+    const delivered = startTurn(state, session, now, deliverInbox)
+    if (delivered.some((message) => message.type === "user" || message.type === "synthetic")) {
+      failUnrouted(state, session, now)
+    }
     return
   }
   session.time.busy = now

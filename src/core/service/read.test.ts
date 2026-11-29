@@ -1,8 +1,8 @@
 import { describe, expect, test } from "bun:test"
-import { annotations, selectTools } from "../tool"
+import { annotations, selectTools, type ToolOptions } from "../tool"
 import { MIN_SERVICE_VERSION } from "./version"
 import { opencodeServiceRead } from "./read"
-import { MAX_ID, MAX_NAME } from "./schemas"
+import { MAX_MODEL_TEXT, MAX_NAME } from "./schemas"
 import { CWD, failure, read, setup } from "./read.testing"
 import { FAKE_ENDPOINT } from "./testing"
 
@@ -35,9 +35,11 @@ describe("status", () => {
       service_started: false,
       version: MIN_SERVICE_VERSION,
       roles: [
-        { name: "plan", agent: "plan", policy: "read-only", model: null },
-        { name: "build", agent: "build", policy: "write", model: null },
+        { name: "plan", agent: "plan", policy: "read-only", model: null, alternate: null, caller_model: "refuse" },
+        { name: "build", agent: "build", policy: "write", model: null, alternate: null, caller_model: "refuse" },
       ],
+      allowed_providers: [],
+      caller_models: [],
     })
     expect(service.requests.map((request) => request.path)).toEqual(["/api/info"])
   })
@@ -50,9 +52,42 @@ describe("status", () => {
       },
     })
     expect((await read({ method: "status" }, ctx)).roles).toEqual([
-      { name: "zeta", agent: "plan", policy: "read-only", model: "acme/model-1#high" },
-      { name: "alpha", agent: "build", policy: "write", model: null },
+      {
+        name: "zeta",
+        agent: "plan",
+        policy: "read-only",
+        model: "acme/model-1#high",
+        alternate: null,
+        caller_model: "refuse",
+      },
+      { name: "alpha", agent: "build", policy: "write", model: null, alternate: null, caller_model: "refuse" },
     ])
+  })
+
+  test("reads the alternate and the caller_model of a role, and the allowed providers", async () => {
+    const review = { agent: "plan", policy: "read-only", alternate: "globex/model-2#low", caller_model: "allow" }
+    const { ctx } = setup({
+      ctx: { options: { roles: { review }, allowed_providers: [" acme ", "globex", "acme"] } as ToolOptions },
+    })
+    const result = await read({ method: "status" }, ctx)
+    expect(result.roles).toEqual([
+      {
+        name: "review",
+        agent: "plan",
+        policy: "read-only",
+        model: null,
+        alternate: "globex/model-2#low",
+        caller_model: "allow",
+      },
+    ])
+    expect(result.allowed_providers).toEqual(["acme", "globex"])
+  })
+
+  test("reads the models the caller answers with, trimmed and without duplicates", async () => {
+    const { ctx } = setup({
+      ctx: { options: { caller_models: [" acme/model-2 ", "model-1", "acme/model-2"] } as ToolOptions },
+    })
+    expect((await read({ method: "status" }, ctx)).caller_models).toEqual(["acme/model-2", "model-1"])
   })
 
   test("works from the directory the tools are installed in", async () => {
@@ -87,6 +122,9 @@ describe("an argument mistake starts no service and sends no request", () => {
     ["models", { provider: "acme", role: "plan" }, "role"],
     ["ready", { role: "plan", provider: "acme" }, "provider"],
     ["ready", { role: "plan", match: "m" }, "match"],
+    ["status", { model: "acme/model-1" }, "model"],
+    ["agents", { model: "acme/model-1" }, "model"],
+    ["models", { model: "acme/model-1" }, "model"],
   ]
   const MISTAKES: [string, Record<string, unknown>, string][] = [
     ...FOREIGN.map(([method, extra, name]): [string, Record<string, unknown>, string] => [
@@ -94,8 +132,12 @@ describe("an argument mistake starts no service and sends no request", () => {
       { method, ...extra },
       `${name} is not an argument of ${method}.`,
     ]),
-    ["a missing provider", { method: "models" }, "provider is required by models."],
     ["a missing role", { method: "ready" }, "role is required by ready."],
+    [
+      "a model that is not written <provider>/<model>",
+      { method: "ready", role: "plan", model: "model-1" },
+      "Argument model must be written <provider>/<model> or <provider>/<model>#<variant>.",
+    ],
     [
       "a role that is not configured",
       { method: "ready", role: "nope" },
@@ -222,6 +264,6 @@ describe("what a result keeps of the service's text", () => {
     expect(result.version!.startsWith("9.9.9-xxx")).toBe(true)
     const [role] = result.roles!
     expect(Array.from(role!.agent)).toHaveLength(MAX_NAME)
-    expect(Array.from(role!.model!)).toHaveLength(2 * MAX_ID)
+    expect(Array.from(role!.model!)).toHaveLength(MAX_MODEL_TEXT)
   })
 })
