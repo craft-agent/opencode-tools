@@ -1611,6 +1611,26 @@ installed, and run a project's start command inside the request.
   the commands of its requests, its diffs, a session's title. Each read tool's
   description says so, and so do the skills.
 
+### The skills
+
+- **Each toolset has the skill of its tools, and `run` a second, on the
+  brief.** A toolset's skill holds its calls, results, states and refusals,
+  and what to judge them by. Writing a brief is an act of its own, the same
+  whichever call carries it, so it has `opencode-brief`, linked to `run`. No
+  skill says again what another says: it names the other.
+- **A skill names only tools the package has, and a tool of a toolset that
+  is off by default only in a passage that names that toolset as its
+  condition** ("where the `worktree` toolset is on"). The plugins that
+  install the skill folder whole list every skill, and a setup with the
+  default toolsets reads the skill of `run` without the worktree tools: a
+  step it cannot take has to be one it can tell and skip. A test reads the
+  skills and holds both, with the 1024 characters of a description
+  (`src/skills.test.ts`).
+- **What one harness adds is said as that harness's**, in a passage a reader
+  in another harness can skip, so a skill reads right everywhere.
+- **A skill names no setup**, as the package names none: its examples use
+  made-up paths, and no provider's model.
+
 ### Tests of opencode-tools
 
 - **Tests run against one fake service**, typed by the client's own types, so
