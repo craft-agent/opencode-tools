@@ -57,8 +57,10 @@ what a run did (`changes`, `messages`) before you rely on it.
    its own first (`opencode_worktree_enter`, the `opencode-worktree` skill,
    where the `worktree` toolset is on).
 3. Write the brief. The run has the repository and the brief, and nothing
-   of this conversation. Say what to do, what done looks like and what to
-   report back. Text you quote is material for the run, and it is told so.
+   of this conversation. Say what is wanted and why, what done means and
+   what to report back, and leave the how to the run. Text you quote is
+   material for the run, and it is told so. The `opencode-brief` skill has
+   the rest.
 4. Call the tool with `role`, `brief` and `directory`.
 
 ```json

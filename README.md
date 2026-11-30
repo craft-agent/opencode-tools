@@ -156,8 +156,9 @@ started. The tools wait for that, for up to fifteen seconds.
 
 ## Tools and skills
 
-Each toolset comes with a skill that tells an agent how to use its tools. A
-skill names its toolset under `metadata` in its frontmatter
+Each toolset comes with a skill that tells an agent how to use its tools, and
+`run` with a second, `opencode-brief`, on writing the brief a run works from.
+A skill names its toolset under `metadata` in its frontmatter
 (`metadata: { toolset: <name> }`, written as a block). Hermes registers it
 only when the settings register at least one of that toolset's tools, so a
 profile with the toolset off, or with all its tools removed, does not see it;
@@ -890,9 +891,10 @@ bounds. Where each harness reads them:
 - `src/cli/` — the command line the Hermes plugin calls, built to `dist/cli.js`
   and run by `opencode-tools-cli`.
 - `src/hermes/`, `plugin.yaml` and `__init__.py` — the Hermes plugin.
-- `skills/` — one skill per toolset, `skills/<name>/SKILL.md`, which every
-  harness that takes skills loads from the package or plugin root; the Hermes
-  plugin loads only those of the toolsets that are on.
+- `skills/` — a skill per toolset and one on briefing,
+  `skills/<name>/SKILL.md`, which every harness that takes skills loads from
+  the package or plugin root; the Hermes plugin loads only those of the
+  toolsets that are on.
 - `.claude-plugin/`, `.codex-plugin/`, `.agents/plugins/`, `.mcp.json`,
   `.antigravity-plugin/` and `mcp_config.json` — the plugin manifests of the
   other harnesses. Codex reads `.codex-plugin/plugin.json`; a root
