@@ -180,6 +180,21 @@ arrives with its first tool: one that no release carries yet is not a name
 | `worktree`    | a worktree of its own for a write run                               |
 | `history`     | sessions and token usage over a period                              |
 
+| Skill                  | Toolset       | For                                              |
+| ---------------------- | ------------- | ------------------------------------------------ |
+| `opencode-service`     | `service`     | reading what the service offers before a run     |
+| `opencode-brief`       | `run`         | writing the brief a run works from               |
+| `opencode-run`         | `run`         | starting, following, checking and stopping a run |
+| `opencode-request`     | `request`     | judging and answering what a run asks            |
+| `opencode-instruction` | `instruction` | a standing instruction of a session              |
+| `opencode-worktree`    | `worktree`    | a worktree of its own for a write run            |
+| `opencode-history`     | `history`     | sessions and token usage over a period           |
+
+The skills are written for any agent in any harness. The one passage that
+is a single harness's, a notification in Hermes, says so, and the skill
+reads without it. Hermes lists a skill under the plugin's name and without
+the prefix, as `opencode-tools:run`.
+
 A run is an OpenCode session the tools started under a role and bound to its
 caller. A role names an OpenCode agent and a policy: a `read-only` run has no
 edit tools and is denied the git commands that write, and a `write` run edits
