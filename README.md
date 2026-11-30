@@ -871,6 +871,14 @@ bounds. Where each harness reads them:
   to the command line it runs, so the variables work too. A running gateway keeps the environment it started with;
   restart it (`hermes gateway restart`) after changing one.
 
+  The package has words in Japanese (`ja`): the card of every write tool of
+  the `run`, `request`, `instruction` and `worktree` toolsets says what is
+  about to happen, labels its facts and words what stands where the call
+  names nothing (a model, a new session, a missing branch) in Japanese. What
+  the call carries stays as written: a role, a policy, a state, a model, a
+  branch, a path, and the whole of the brief, the message, the replies or
+  the value. The grant tools' cards and every other language read English.
+
 - **Claude Code, Grok Build and Antigravity** start the plugin's server without
   flags and pass it the client's environment, so set the variables in the
   environment the harness runs in.
@@ -899,8 +907,9 @@ bounds. Where each harness reads them:
 - `src/core/` — the tool contract and the tools, free of any harness and of
   the project's names.
 - `src/tools.ts` — the list of every tool, which each entry point registers.
-- `src/words.ts` — the translations of the tools' words, per language, which
-  the Hermes plugin uses in its approval prompts.
+- `src/words.ts` — the translations of the tools' words, per language, joined
+  from the `words.ts` beside each domain's tools, which the Hermes plugin
+  uses in its approval prompts.
 - `src/mcp/` — the MCP server, built to `dist/mcp.js` and run by
   `opencode-tools`.
 - `src/cli/` — the command line the Hermes plugin calls, built to `dist/cli.js`

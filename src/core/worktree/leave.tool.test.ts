@@ -194,7 +194,7 @@ describe("describe", () => {
     const description = await wholeCallDescription(tool, { session: RUN }, setup.ctx)
     expect(description?.facts).toEqual(
       expect.arrayContaining([
-        { label: "Branch", value: "none" },
+        { label: "Branch", value: { text: "none" } },
         { label: "Sessions", value: "2" },
         { label: "Left behind", value: "2" },
       ]),

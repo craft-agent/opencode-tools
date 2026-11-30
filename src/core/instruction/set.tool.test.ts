@@ -132,13 +132,16 @@ describe("describe", () => {
     const call = args(keyOf("a"), "Use\nthe other module.")
     expect(await wholeCallDescription(tool, call, ctx)).toEqual({
       facts: [
-        { label: "Replaces", value: "no" },
+        { label: "Replaces", value: { text: "no" } },
         { label: "Key", value: keyOf("a") },
       ],
       text: { label: "Value", body: "Use\nthe other module." },
     })
     holdEntries(service, { [keyOf("a")]: "old" })
-    expect((await wholeCallDescription(tool, call, ctx))?.facts[0]).toEqual({ label: "Replaces", value: "yes" })
+    expect((await wholeCallDescription(tool, call, ctx))?.facts[0]).toEqual({
+      label: "Replaces",
+      value: { text: "yes" },
+    })
     expect(writesOf(service)).toEqual([])
     expect(heldEntries(service)).toEqual({ [keyOf("a")]: "old" })
   })

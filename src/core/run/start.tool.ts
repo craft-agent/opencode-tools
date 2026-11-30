@@ -4,32 +4,36 @@ import type { Policy, Role } from "../role"
 import { withService } from "../service/connect"
 import { directoryOf } from "../service/directory"
 import { roleNamed } from "../service/ready"
-import { defineTool, type ToolSpec } from "../tool"
+import { defineTool, type CallValue, type ToolSpec } from "../tool"
 import { ownedSession } from "./owned"
 import { startRun } from "./start"
 import { START_TOOL_IDS, checkStart } from "./start.checks"
 import { MAX_BRIEF, startInput, startOutput, type StartInput } from "./start.schemas"
 
-/** The role's own model as written, else what a run without one gets. */
+/** The `Model` value of a new session whose role names no model. */
 const MODEL_UNNAMED = "the agent's, else the service's default"
-/** What the `Model` fact of a continued session says before what stands where the role's choice does not. */
-const MODEL_CHOICE_ELSE = "the role's choice on the session, else"
-/** The `Session` fact of a new session. */
+/** The `Model` value of a continued or forked session whose role names a model. */
+const MODEL_CHOICE_ELSE = "the role's choice on the session, else {model}"
+/** The `Model` value of a continued or forked session whose role names no model, written whole since a template holds no template. */
+const MODEL_CHOICE_ELSE_UNNAMED = "the role's choice on the session, else the agent's, else the service's default"
+/** The `Session` value of a new session. */
 const SESSION_NEW = "new"
-/** What the `Session` fact of a start on a fork says before the id of the session it copies. */
-const SESSION_FORKED = "a fork of"
+/** The `Session` value of a start on a fork, with the id of the session it copies. */
+const SESSION_FORKED = "a fork of {session}"
 
-/** The model fact: the model the call names; else for a new session what the role says, or what stands where it names none; else for a continued or forked one the role's choice first. */
-function modelFact(args: StartInput, role: Role): string {
+/** The model fact: the model the call names; else for a new session the role's model as written, or a template for what stands where it names none; else for a continued or forked one a template for the role's choice first. */
+function modelFact(args: StartInput, role: Role): string | CallValue {
   if (args.model !== undefined) return args.model
-  const own = role.model ?? MODEL_UNNAMED
-  return args.session === undefined ? own : `${MODEL_CHOICE_ELSE} ${own}`
+  if (args.session === undefined) return role.model ?? { text: MODEL_UNNAMED }
+  return role.model === undefined
+    ? { text: MODEL_CHOICE_ELSE_UNNAMED }
+    : { text: MODEL_CHOICE_ELSE, values: { model: role.model } }
 }
 
-/** The `Session` fact: a new session, the one that is continued, or the one that is forked. */
-function sessionFact(args: StartInput): string {
-  if (args.session === undefined) return SESSION_NEW
-  return args.fork === true ? `${SESSION_FORKED} ${args.session}` : args.session
+/** The `Session` fact: a template for a new session or a fork, else the id of the session that is continued. */
+function sessionFact(args: StartInput): string | CallValue {
+  if (args.session === undefined) return { text: SESSION_NEW }
+  return args.fork === true ? { text: SESSION_FORKED, values: { session: args.session } } : args.session
 }
 
 function descriptionOf(policy: Policy): string {
