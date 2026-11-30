@@ -798,6 +798,20 @@ The settings, messages, README, skills and code use one vocabulary:
   model's id or a session's id inside one is a value, filled in after the
   words are looked up. A role's name, a policy and a run's state are what
   the settings and the service call them, and stay as written.
+- **Each domain's words have a table beside its tools, and a test holds the
+  table to them.** `run`, `request`, `instruction` and `worktree` each give
+  `words.ts`, joined into `src/words.ts`; Japanese is the one language the
+  package has words for. A translation the prompt cannot use gives way to the
+  English without a word, so only a test tells: each domain's test describes
+  its tools' calls against the fake service and fails when a tool writes a
+  word the table lacks, when the table holds one no tool writes, and when a
+  translation is the English, is over the limit of its place or holds other
+  placeholders. A word several domains write (`Role`) has one translation,
+  which a test over the joined table holds. A prompt's text stays whole and
+  as written, the lines of an answer's rejections and answers included: the
+  text is the call's data. The grant tools are not this package's own
+  but the same in every package built on this contract: their words have no
+  table here and read English.
 - **An answer's prompt shows what it approves.** Its text is the whole command
   or tool call of each request, never a first line: in a compound command the
   part that needs approval is often the last. Its facts count the approvals,
