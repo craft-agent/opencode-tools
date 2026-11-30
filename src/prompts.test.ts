@@ -8,7 +8,9 @@ import { startSetup } from "./core/run/start.testing"
 import { opencodeRunStart } from "./core/run/start.tool"
 import { opencodeWorktreeLeave } from "./core/worktree/leave.tool"
 import { detach, enteredSetup } from "./core/worktree/leave.testing"
-import { shownDescription } from "./entry/description"
+import { approvalPrompt, shownDescription, standIn } from "./entry/description"
+import { promptTranslator, promptWords } from "./entry/words"
+import { ALL_TRANSLATIONS } from "./words"
 
 afterEach(cleanup)
 
@@ -57,5 +59,68 @@ describe("the values the tools word, in a prompt without a language", () => {
     const setup = await enteredSetup()
     detach(setup)
     expect(await shownValue(opencodeWorktreeLeave, { session: RUN }, setup.ctx, "Branch")).toBe("none")
+  })
+})
+
+describe("a prompt in Japanese", () => {
+  const t = promptTranslator(ALL_TRANSLATIONS, "ja")
+
+  /** The whole prompt of a call in Japanese, for the target `/repo`. */
+  async function prompt(spec: ToolSpec, args: unknown, ctx: ToolContext): Promise<string> {
+    const description = await wholeCallDescription(spec, args, ctx)
+    return approvalPrompt(standIn(spec, t), ["/repo"], shownDescription(description!, t), promptWords(t))
+  }
+
+  test("words a start on a fork, and keeps what the call carries as written", async () => {
+    const roles = { deep: { agent: "plan", policy: "read-only", model: "acme/model-2#high" } }
+    const { ctx } = await startSetup({ options: { roles } })
+    const args = { role: "deep", brief: "Review the diff.", session: "ses_mine", fork: true }
+    expect(await prompt(opencodeRunStart, args, ctx)).toBe(
+      [
+        "読み取り専用の実行を開始または継続しようとしています",
+        "",
+        "--- 詳細 ---",
+        "",
+        "対象: /repo",
+        "ロール: deep",
+        "エージェント: plan",
+        "ポリシー: read-only",
+        "モデル: このセッションでロールに指定したモデル、なければ acme/model-2#high",
+        "セッション: ses_mine のフォーク",
+        "",
+        "--- ブリーフ ---",
+        "",
+        "Review the diff.",
+      ].join("\n"),
+    )
+  })
+
+  test("words whether a set replaces, and labels its value", async () => {
+    const { service, ctx } = idleRun()
+    holdEntries(service, { [keyOf("a")]: "old" })
+    const text = await prompt(opencodeInstructionSet, { session: RUN, key: keyOf("a"), value: "Use pnpm." }, ctx)
+    expect(text.split("\n")).toEqual([
+      "指示項目を設定しようとしています",
+      "",
+      "--- 詳細 ---",
+      "",
+      "対象: /repo",
+      "既存の値を置き換える: はい",
+      `キー: ${keyOf("a")}`,
+      "",
+      "--- 値 ---",
+      "",
+      "Use pnpm.",
+    ])
+  })
+
+  test("words a leave of a worktree with no branch", async () => {
+    const setup = await enteredSetup()
+    detach(setup)
+    const lines = (await prompt(opencodeWorktreeLeave, { session: RUN }, setup.ctx)).split("\n")
+    expect(lines[0]).toBe("ワークツリーから出ようとしています")
+    expect(lines).toContain("ロール: plan")
+    expect(lines).toContain("ブランチ: なし")
+    expect(lines).toContain("移動するセッション数: 1")
   })
 })
