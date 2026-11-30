@@ -787,6 +787,17 @@ The settings, messages, README, skills and code use one vocabulary:
 - **A start's prompt shows what will run.** Its facts are the role, the
   agent, the policy, the model and whether the session is new; its text is
   the brief.
+- **What a prompt's value says in the tools' own words is a value template.**
+  A model the call or the role names, a session's id and a branch are the
+  call's data, plain strings. What stands where there is none is the tools'
+  wording, and a template, so that it can be translated: a start's model
+  when none is named (`the agent's, else the service's default`, and after
+  `the role's choice on the session, else` for a continued session), a
+  session that is `new` or `a fork of {session}`, a set's `yes` or `no` for
+  whether it replaces, and a leave's `none` for a worktree with no branch. A
+  model's id or a session's id inside one is a value, filled in after the
+  words are looked up. A role's name, a policy and a run's state are what
+  the settings and the service call them, and stay as written.
 - **An answer's prompt shows what it approves.** Its text is the whole command
   or tool call of each request, never a first line: in a compound command the
   part that needs approval is often the last. Its facts count the approvals,

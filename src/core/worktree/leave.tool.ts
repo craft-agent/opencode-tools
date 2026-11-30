@@ -15,6 +15,9 @@ import { leaveWorktree } from "./leave"
 
 const MS_PER_SECOND = 1000
 
+/** The `Branch` value of a worktree on a detached HEAD. */
+const NO_BRANCH = "none"
+
 const DESCRIPTION =
   "Leave a worktree: move the caller's sessions that sit in the run's worktree back to the repository's main checkout, remove the worktree, and delete its branch once it has landed. " +
   "`session` is the id of an idle session of the caller's that sits in the worktree to leave, in the worktree it was bound to. " +
@@ -69,7 +72,7 @@ export const opencodeWorktreeLeave = defineTool({
         facts: [
           { label: "Role", value: binding.role },
           { label: "Worktree", value: shown(worktree.directory, MAX_SHOWN_DIRECTORY) },
-          { label: "Branch", value: worktree.branch ?? "none" },
+          { label: "Branch", value: worktree.branch ?? { text: NO_BRANCH } },
           { label: "Sessions", value: String(movers.length) },
           ...(leftBehind > 0 ? [{ label: "Left behind", value: String(leftBehind) }] : []),
         ],

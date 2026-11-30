@@ -136,8 +136,8 @@ describe("describe", () => {
         { label: "Role", value: "plan" },
         { label: "Agent", value: "plan" },
         { label: "Policy", value: "read-only" },
-        { label: "Model", value: "the agent's, else the service's default" },
-        { label: "Session", value: "new" },
+        { label: "Model", value: { text: "the agent's, else the service's default" } },
+        { label: "Session", value: { text: "new" } },
       ],
       text: { label: "Brief", body: BRIEF },
     })
@@ -155,9 +155,16 @@ describe("describe", () => {
     )
     expect(description?.facts).toContainEqual({
       label: "Model",
-      value: "the role's choice on the session, else acme/model-2#high",
+      value: { text: "the role's choice on the session, else {model}", values: { model: "acme/model-2#high" } },
     })
     expect(description?.facts).toContainEqual({ label: "Session", value: "ses_mine" })
+  })
+
+  test("shows the model a role names, as written, for a new session", async () => {
+    const roles = { deep: { agent: "plan", policy: "read-only", model: "acme/model-2#high" } }
+    const { ctx } = await startSetup({ options: { roles } })
+    const description = await wholeCallDescription(opencodeRunStart, { role: "deep", brief: BRIEF }, ctx)
+    expect(description?.facts).toContainEqual({ label: "Model", value: "acme/model-2#high" })
   })
 
   test("says that a continued session runs on its role's choice, else on the role's model or what stands for it", async () => {
@@ -170,11 +177,11 @@ describe("describe", () => {
       (await wholeCallDescription(opencodeRunStart, { role, brief: BRIEF, session: "ses_mine" }, ctx))?.facts
     expect(await fact("plan")).toContainEqual({
       label: "Model",
-      value: "the role's choice on the session, else the agent's, else the service's default",
+      value: { text: "the role's choice on the session, else the agent's, else the service's default" },
     })
     expect(await fact("deep")).toContainEqual({
       label: "Model",
-      value: "the role's choice on the session, else acme/model-2",
+      value: { text: "the role's choice on the session, else {model}", values: { model: "acme/model-2" } },
     })
   })
 
@@ -193,10 +200,13 @@ describe("describe", () => {
     const { ctx } = await startSetup()
     const args = { role: "plan", brief: BRIEF, session: "ses_mine", fork: true }
     const description = await wholeCallDescription(opencodeRunStart, args, ctx)
-    expect(description?.facts).toContainEqual({ label: "Session", value: "a fork of ses_mine" })
+    expect(description?.facts).toContainEqual({
+      label: "Session",
+      value: { text: "a fork of {session}", values: { session: "ses_mine" } },
+    })
     expect(description?.facts).toContainEqual({
       label: "Model",
-      value: "the role's choice on the session, else the agent's, else the service's default",
+      value: { text: "the role's choice on the session, else the agent's, else the service's default" },
     })
     const continued = await wholeCallDescription(opencodeRunStart, { ...args, fork: false }, ctx)
     expect(continued?.facts).toContainEqual({ label: "Session", value: "ses_mine" })

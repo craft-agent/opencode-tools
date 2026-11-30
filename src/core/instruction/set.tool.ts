@@ -9,6 +9,11 @@ import { MAX_ENTRIES, MAX_ENTRY_VALUE } from "./limits"
 import { checkSet, requireRoom, setEntry } from "./set"
 import { setInput, setOutput } from "./set.schemas"
 
+/** The `Replaces` value of a call that replaces an entry. */
+const REPLACES_YES = "yes"
+/** The `Replaces` value of a call that adds a new entry. */
+const REPLACES_NO = "no"
+
 const DESCRIPTION =
   "Set an instruction entry of an OpenCode run: a text its agent is told, kept under a key. " +
   "`session` is the id of a session a start returned, the run's own. " +
@@ -49,7 +54,7 @@ export const opencodeInstructionSet = defineTool({
       const replaces = (await entriesOfSession(service, session.id)).some((entry) => entry.key === args.key)
       return {
         facts: [
-          { label: "Replaces", value: replaces ? "yes" : "no" },
+          { label: "Replaces", value: { text: replaces ? REPLACES_YES : REPLACES_NO } },
           { label: "Key", value: args.key },
         ],
         text: { label: "Value", body: args.value },
