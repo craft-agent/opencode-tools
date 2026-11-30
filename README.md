@@ -156,8 +156,9 @@ started. The tools wait for that, for up to fifteen seconds.
 
 ## Tools and skills
 
-Each toolset comes with a skill that tells an agent how to use its tools. A
-skill names its toolset under `metadata` in its frontmatter
+Each toolset comes with a skill that tells an agent how to use its tools, and
+`run` with a second, `opencode-brief`, on writing the brief a run works from.
+A skill names its toolset under `metadata` in its frontmatter
 (`metadata: { toolset: <name> }`, written as a block). Hermes registers it
 only when the settings register at least one of that toolset's tools, so a
 profile with the toolset off, or with all its tools removed, does not see it;
@@ -178,6 +179,21 @@ arrives with its first tool: one that no release carries yet is not a name
 | `instruction` | the instruction entries a session keeps across turns                |
 | `worktree`    | a worktree of its own for a write run                               |
 | `history`     | sessions and token usage over a period                              |
+
+| Skill                  | Toolset       | For                                              |
+| ---------------------- | ------------- | ------------------------------------------------ |
+| `opencode-service`     | `service`     | reading what the service offers before a run     |
+| `opencode-brief`       | `run`         | writing the brief a run works from               |
+| `opencode-run`         | `run`         | starting, following, checking and stopping a run |
+| `opencode-request`     | `request`     | judging and answering what a run asks            |
+| `opencode-instruction` | `instruction` | a standing instruction of a session              |
+| `opencode-worktree`    | `worktree`    | a worktree of its own for a write run            |
+| `opencode-history`     | `history`     | sessions and token usage over a period           |
+
+The skills are written for any agent in any harness. The one passage that
+is a single harness's, a notification in Hermes, says so, and the skill
+reads without it. Hermes lists a skill under the plugin's name and without
+the prefix, as `opencode-tools:run`.
 
 A run is an OpenCode session the tools started under a role and bound to its
 caller. A role names an OpenCode agent and a policy: a `read-only` run has no
@@ -890,9 +906,10 @@ bounds. Where each harness reads them:
 - `src/cli/` — the command line the Hermes plugin calls, built to `dist/cli.js`
   and run by `opencode-tools-cli`.
 - `src/hermes/`, `plugin.yaml` and `__init__.py` — the Hermes plugin.
-- `skills/` — one skill per toolset, `skills/<name>/SKILL.md`, which every
-  harness that takes skills loads from the package or plugin root; the Hermes
-  plugin loads only those of the toolsets that are on.
+- `skills/` — a skill per toolset and one on briefing,
+  `skills/<name>/SKILL.md`, which every harness that takes skills loads from
+  the package or plugin root; the Hermes plugin loads only those of the
+  toolsets that are on.
 - `.claude-plugin/`, `.codex-plugin/`, `.agents/plugins/`, `.mcp.json`,
   `.antigravity-plugin/` and `mcp_config.json` — the plugin manifests of the
   other harnesses. Codex reads `.codex-plugin/plugin.json`; a root
