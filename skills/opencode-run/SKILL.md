@@ -84,7 +84,7 @@ what a run did (`changes`, `messages`) before you rely on it.
 {
   "role": "plan",
   "directory": "/work/project",
-  "brief": "Review the changes on this branch against main. List each problem with its file and line. Change nothing."
+  "brief": "Review the changes on this branch against main: we want to merge it this week and need to know what stands in the way. List each problem with its file and line, most serious first, and say which you confirmed by running something."
 }
 ```
 
