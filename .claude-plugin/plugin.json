@@ -1,6 +1,6 @@
 {
   "name": "opencode-tools",
-  "version": "0.0.0",
+  "version": "0.1.0",
   "description": "OpenCode tools for coding agents: start, follow, steer and answer sessions from another harness.",
   "author": {
     "name": "craftsamo",
