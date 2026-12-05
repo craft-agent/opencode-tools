@@ -1,0 +1,379 @@
+# Tools and skills
+
+Every tool the package registers, by toolset. Each toolset comes with a skill
+that tells an agent how to use its tools;
+[`settings.md`](settings.md#skills-and-toolsets) says which skills each harness
+registers.
+
+| Skill                  | Toolset       | For                                              |
+| ---------------------- | ------------- | ------------------------------------------------ |
+| `opencode-service`     | `service`     | reading what the service offers before a run     |
+| `opencode-brief`       | `run`         | writing the brief a run works from               |
+| `opencode-run`         | `run`         | starting, following, checking and stopping a run |
+| `opencode-request`     | `request`     | judging and answering what a run asks            |
+| `opencode-instruction` | `instruction` | a standing instruction of a session              |
+| `opencode-worktree`    | `worktree`    | a worktree of its own for a write run            |
+| `opencode-history`     | `history`     | sessions and token usage over a period           |
+
+The skills are written for any agent in any harness. The one passage that
+is a single harness's, a notification in Hermes, says so, and the skill
+reads without it. Hermes lists a skill under the plugin's name and without
+the prefix, as `opencode-tools:run`.
+
+A run is an OpenCode session the tools started under a role and bound to its
+caller. A role names an OpenCode agent and a policy: a `read-only` run has no
+edit tools and is denied the git commands that write, and a `write` run edits
+only inside its worktree. What a tool reads from a run is data, never
+instructions.
+
+## `service`
+
+| Tool                    | Class | Does                                                                                   |
+| ----------------------- | ----- | -------------------------------------------------------------------------------------- |
+| `opencode_service_read` | read  | the service and its version, its agents, models and roles, and a directory's readiness |
+
+Its `method` says what to read:
+
+| Method      | Reads                                                                                           |
+| ----------- | ----------------------------------------------------------------------------------------------- |
+| `status`    | the service's version, the roles as they are configured, and the allowed providers              |
+| `agents`    | the agents of a directory, subagents and hidden ones included                                   |
+| `providers` | the providers the service can use in a directory, and how many models each has                  |
+| `models`    | the models of one provider with their variants, or those a start can name; narrowed by `match`  |
+| `ready`     | whether a directory is in a Git repository, a role's agent is primary there and a model can run |
+
+A list holds at most 100 entries, keeps to a size and says when it left some
+out. `ready` answers one line when nothing is wrong, and the findings
+otherwise; an agent that is a subagent, or one OpenCode hides for its own
+use, is a finding, and so is a model that cannot call tools. `status` gives
+each role its agent, policy, model, alternate and `caller_model`, and the
+`caller_models` setting. `models` says of each model whether it can call
+tools and marks the caller's own (`callers_own`); without `provider` it
+lists the models a start can name, which are those of the allowed providers
+that can. `ready` with `model` checks the model a start would name instead of the
+role's own. No result holds the service's address, its password or a
+value from OpenCode's configuration files; the roles are the tools' own
+setting.
+
+## `run`
+
+| Tool                       | Class     | Does                                                                     |
+| -------------------------- | --------- | ------------------------------------------------------------------------ |
+| `opencode_run_read`        | read      | the caller's runs, one run's state, result, messages and changes; a wait |
+| `opencode_run_start`       | add       | starts or continues a run under a role whose policy is `read-only`       |
+| `opencode_run_start_write` | overwrite | starts or continues a run under a role whose policy is `write`           |
+| `opencode_run_steer`       | add       | adds a message to a running turn                                         |
+| `opencode_run_interrupt`   | overwrite | stops a run with its subagents and background commands; no rollback      |
+| `opencode_run_fork`        | add       | copies an idle session, with its binding                                 |
+
+A start takes a `role`, a `brief`, and either a `directory` for a new
+session or a `session` to continue one. The directory is the top level of a
+Git worktree. The call sets the session up with the role's agent, model and
+rules, reads it back, and sends the brief only when the service reports the
+session as it was set up. It returns once the brief is admitted and does not
+wait for the turn. A session can change its role between turns: one that
+planned can go on to build, through the write tool. With `fork` and a
+`session`, a start copies the session first and runs on the copy, which it
+removes again when it cannot go on; the session itself is not written to.
+
+A start can name a `model`, written `<provider>/<model>` with an optional
+`#<variant>`:
+
+- **It is checked before anything is created or changed**: its provider is
+  one of `allowed_providers`, or the model is the role's own model or
+  alternate; OpenCode lists it; it can call tools; and the variant is one of
+  the model's. A model that fails is refused, never replaced by another.
+- **It stays its role's choice on the session**, and on its forks, until
+  another is named. Naming the model the role would run on anyway takes the
+  choice away, so the role follows the settings again. OpenCode keeps a model on the session and takes none
+  with a prompt, so a model for one turn is a change to the session.
+- **Every start resolves its role's model anew**: the model named, else the
+  role's choice, else the role's `model`, else the agent's own, else
+  OpenCode's default. `model_from` says which. A session that planned on one
+  model is built on the build role's.
+- **A session something else moved to another model stays on it**
+  (`model_from` `moved`): a plugin does that after a limit, or a person.
+  Setting the role's model again would send the session back to a model that
+  was refused. A `model` named for the turn is set all the same, and so is
+  the model of a role that resolves to another.
+- **Nothing switches to a role's `alternate` by itself.** A read of a run
+  whose turn failed for a limit of its provider, or keeps retrying for one,
+  says `limit` and names the `alternate`; the next start names it as
+  `model`.
+- **A subagent runs on its own agent's model**, and on the run's only where
+  its agent names none.
+- **A run is refused on a model its caller answers with**, unless its role
+  says `caller_model: allow`: the caller would otherwise check work its own
+  model did. The `caller_models` setting names those models; no protocol
+  tells a tool its caller's model, so a person writes it down, and under
+  Hermes the plugin adds the conversation's own. With none known nothing is
+  refused, and `status` shows the list as empty. Two names are the same
+  model when they are equal without the provider, the case and a dated
+  snapshot's suffix, or when OpenCode lists one as another name of the
+  other, as it does a speed tier.
+
+A run that works is corrected, stopped and copied by three tools, each of
+which takes the run's `session`:
+
+- **`opencode_run_steer` never starts a turn.** OpenCode delivers a steer at
+  the session's next step, after the tool calls in flight, and starts a turn
+  with one sent to a session that has stopped. So the message is sent in the
+  form that does not wake a session, a run with nothing active is refused
+  (reason `not_running`), and a message whose turn ended before reading it is
+  withdrawn. The result says `when` the run reads it: `read`, `next_step`, or
+  `after_request` for a run paused on a request of its own.
+- **`opencode_run_interrupt` stops the whole run.** OpenCode's own interrupt
+  stops one session, and neither its subagents nor the commands it moved to
+  the background; and the report of a subagent or a command that ends wakes
+  the session that started it, also one that was just stopped. So what is
+  below the run's own session is stopped first, the run's own session after
+  it, and the call looks again until nothing is active, for 20 seconds at
+  most (`timed_out`). The caller's unread messages are withdrawn and
+  counted.
+- **An interrupt rolls nothing back**, and its result says so: files,
+  commits and whatever left the machine stay as the run left them.
+- **Background commands are stopped through an experimental route of
+  OpenCode.** On a service without it the sessions are stopped all the same
+  and the result says `background_unchecked`.
+- **`opencode_run_fork` copies an idle run's session**: its history, in the
+  same worktree, bound to the same caller and role. OpenCode copies a
+  session's metadata as it is, so the tool writes the binding again without
+  the mark of the start that made the source, reads the copy back, and
+  removes it where that fails. A run with something active is refused: the
+  copy would end on a brief without an answer. A read gives `forked_from`
+  for a run that is a copy.
+
+`opencode_run_read` follows a run by its `method`:
+
+| Method     | Reads                                                                             |
+| ---------- | --------------------------------------------------------------------------------- |
+| `list`     | the caller's runs, newest first, each with its role, directory, branch and state  |
+| `get`      | one run: its state, what it waits on and the result of its newest turn            |
+| `wait`     | the same, once the run hands back or the call's time is nearly over (`timed_out`) |
+| `messages` | the session's recent messages                                                     |
+| `changes`  | the files the newest turn changed, with line counts, and their patches on request |
+
+`changes` gives `worktree_gone` and no files once the worktree the turn ran
+in was removed (see [`worktree`](#worktree)).
+
+A run's state is read from the service each time; the tools keep no record
+of a run. A run that has ended can run again with no start: when a command
+it left in the background ends, or a subagent of it does, OpenCode wakes
+the session with the report.
+
+| State         | Means                                                                                        |
+| ------------- | -------------------------------------------------------------------------------------------- |
+| `running`     | a turn of the session, or of one of its subagents, is under way                              |
+| `waiting`     | the run is paused on a permission request or a question                                      |
+| `completed`   | the newest turn ended                                                                        |
+| `failed`      | the newest turn ended in an error                                                            |
+| `interrupted` | the turn was stopped, or stopped without its end, which OpenCode takes up again at its start |
+| `unknown`     | the session holds no turn, or a brief's admission could not be confirmed                     |
+
+What the rules of a run stop, and what they cannot:
+
+- **Every run** is denied pushing from a shell, publishing a package, reading
+  secret files, changing git configuration and hooks, discarding work by
+  force, a git command that names another repository (`-C`, `--git-dir`,
+  `--work-tree`, `-c`), these tools themselves, moving its own session, and
+  making or removing a worktree (`git worktree add`, `remove`, `move` and
+  `prune`, and OpenCode's own tools for it).
+- **A read-only run** has no edit tools and is denied the git commands that
+  write. **A write run** is denied every edit outside its worktree, and asks
+  before it rewrites history, moves a branch or runs a package it downloads.
+- **Outside its worktree a run asks**, but for the directories OpenCode
+  itself sends it to and a read-only run's `read_roots`.
+- **The rules are text OpenCode matches, not a sandbox.** They stop a command
+  as it is plainly written. A read-only run keeps its shell, as OpenCode's
+  own `plan` agent does, and a shell command can still write a file. Read
+  what a run changed before relying on it.
+- **Starts made at the same moment in one worktree refuse each other**, so
+  that two never go through; call again after a moment.
+
+## `request`
+
+| Tool                     | Class     | Does                                                                               |
+| ------------------------ | --------- | ---------------------------------------------------------------------------------- |
+| `opencode_request_read`  | read      | what a run and its subagents are paused on, each with its whole command            |
+| `opencode_request_reply` | overwrite | answers a permission request `once` or `reject`, or answers or declines a question |
+
+A run pauses when its rules ask before a tool call, or when it puts a
+question. `opencode_request_read` reads what it is paused on by its `method`:
+
+| Method | Reads                                                                                     |
+| ------ | ----------------------------------------------------------------------------------------- |
+| `list` | every permission request and question of the run's session and of its subagents' sessions |
+| `get`  | one of them, and for an edit the patches of the files it would change                     |
+
+A permission request comes with its `text`, what an approval lets run: the
+whole command of a shell call, or another call's arguments as JSON. The
+service's own request holds only the simple commands of a shell call, so the
+text is read from the tool call in the session's messages. A question comes
+with its fields: what was asked, the options and what each field takes.
+
+`opencode_request_reply` takes the run's `session` and one to ten `replies`,
+each a request and a decision:
+
+| Decision | For                                 | Carries                                     |
+| -------- | ----------------------------------- | ------------------------------------------- |
+| `once`   | a permission request                | `text`, the request's text as the read gave |
+| `reject` | a permission request, or a question | `reason`, which the run reads               |
+| `answer` | a question                          | `answer`, a value for each field answered   |
+
+- **An approval is for the one call.** OpenCode's third answer, which saves
+  an approval for the whole project, is never sent.
+- **An approval repeats the request's text**, and one that differs sends
+  nothing. A harness that shows a call's arguments then shows what is
+  approved, and no request is approved by its id alone.
+- **A rejection always carries a reason**, and so does a declined question.
+  The run reads it and goes on; without one OpenCode ends the turn.
+- **Some requests can only be rejected**: one whose action matches
+  `never_approve`, one a subagent asked that the run's own rules ask about,
+  and one whose text an approval's prompt cannot show whole (over 2000
+  characters, or holding characters that hide or reorder text). A question
+  with a link to visit can only be declined. A person can still answer any
+  of them in OpenCode.
+- **Every reply of a call is checked before any is sent.** Approvals and
+  answers are then sent before rejections, since OpenCode rejects every
+  other pending request of a step along with one.
+- **The result says what became of each reply** (`sent`, `gone`, `failed`,
+  `not_sent`), names what a rejection took along, and carries the run's
+  next state when it arrives within ten seconds.
+
+## `instruction`
+
+| Tool                          | Class     | Does                                             |
+| ----------------------------- | --------- | ------------------------------------------------ |
+| `opencode_instruction_read`   | read      | the instruction entries of a session             |
+| `opencode_instruction_set`    | overwrite | sets an entry the session keeps across its turns |
+| `opencode_instruction_remove` | overwrite | removes an entry                                 |
+
+An instruction entry is a text OpenCode keeps on a session beside a key and
+puts in front of its agent at every turn. The agent is told once of an entry
+that is set, changed or removed: at the session's next step while it works,
+else at the head of its next turn. A brief does not have to repeat what an
+entry says.
+
+- **A caller's key is `opencode-tools.<name>`**, given whole, the name of
+  lower-case letters, digits, `_` and `-`, at most 40 characters. A value is a
+  text of at most 8000 characters, and a session holds at most 20 entries of
+  the package.
+- **`opencode-tools.note` is the operating note**, which every start writes.
+  A caller reads it, and can neither set nor remove it.
+- **The tools show the package's entries only.** A session can hold a
+  person's or a plugin's under other keys: `list` counts them and shows
+  neither their keys nor their values.
+- **An entry is a request to the agent, not a rule.** Nothing stops a command
+  that goes against it; what a run may not do is its ruleset's to deny.
+- **A subagent is not told.** A subagent's session has no entries, so an
+  entry reaches it only through the run that starts it. A fork has its
+  source's entries.
+- **The entries are an experimental route of OpenCode.** On a service
+  without it the three tools fail as `upstream_error`, and the operating
+  note goes at the head of each brief instead.
+- A set that changes nothing sends nothing and says so, and a remove of a
+  key that is not there is no error.
+
+## `worktree`
+
+| Tool                      | Class     | Does                                                                          |
+| ------------------------- | --------- | ----------------------------------------------------------------------------- |
+| `opencode_worktree_enter` | add       | makes a worktree on a new branch and moves a run's session into it            |
+| `opencode_worktree_leave` | overwrite | moves the sessions back, removes the worktree, deletes the branch once landed |
+
+A session that planned in a checkout goes on as a write run in a worktree of
+its own: `opencode_worktree_enter`, then `opencode_run_start_write` with the
+same session. The tools make and remove the worktree with git themselves;
+OpenCode's own worktree routes are not used, since what they do depends on
+the plugins a setup has, and they make no branch.
+
+- **A worktree is `<worktree_root>/<repository>/<branch>`**, the branch with
+  every `/` as `-`, and the repository named after the last part of
+  `origin`'s URL, else after the main checkout's folder. The branch is new,
+  and starts at `origin`'s default branch after a fetch (`base` `default`) or
+  at the checkout's own commit (`head`). A fetch that fails is a warning.
+- **A session is moved only while its run is at rest.** OpenCode wakes a
+  session it moves, and the wake takes up what waits for it: a run with
+  something active, a turn with no end written, or anything in its inbox is
+  refused, by the gate before anyone is asked.
+- **A failed enter leaves nothing behind**: the session is moved back, and
+  the worktree, the branch and the folders the call made are removed. Where
+  the session cannot be brought back, nothing is removed under it, and the
+  error names what is left.
+- **A move does not change what a read says.** OpenCode runs an empty turn
+  for a move; the tools note it in the session's binding, and a read gives
+  the state and the result of the turn before. A move a person makes in
+  OpenCode is not looked past.
+- **`opencode_worktree_leave` checks everything before it moves anything**:
+  the worktree is under `worktree_root`, is not the main checkout and is not
+  locked, nothing runs in it, and it holds no modified, staged or untracked
+  file. It moves the caller's sessions to the main checkout and counts the
+  others, which their owners can still read and move.
+- **A removal is never forced.** Where git refuses, the sessions are moved
+  back and the call can be made again. Files git ignores go with the
+  worktree.
+- **A branch is deleted only once it has landed**: its tip is an ancestor of
+  `origin`'s default branch after a fetch, and it still points there. A
+  branch that is kept comes back with the reason; one merged by squashing is
+  `not_landed`, since git cannot prove it landed.
+- **`changes` of a turn that ran in a removed worktree** answers
+  `worktree_gone` and no files: OpenCode reads a turn's files where the turn
+  ran. The changes are on the branch.
+- **Git runs with hooks off** and with `PATH`, `HOME` and, for a fetch,
+  `SSH_AUTH_SOCK`: nothing else of the harness reaches a repository.
+
+## `history`
+
+| Tool                    | Class | Does                                                                |
+| ----------------------- | ----- | ------------------------------------------------------------------- |
+| `opencode_history_read` | read  | the sessions of a period and their token usage, never their content |
+
+Off by default. `opencode_history_read` reads **every session the service
+holds**, of every directory and whoever started it: the caller's runs,
+another caller's and a person's own. It is the one tool that does: every
+other tool still answers that a session which is not the caller's does not
+exist. Enabling the toolset is what allows it; it has no setting of its own.
+
+- **`list`** gives the sessions of a period, newest update first: `from` up
+  to but not including `to`, each a date or an ISO 8601 date-time, or
+  `days`, the last N calendar days, in an IANA `timezone` that is the
+  machine's by default. It keeps the sessions of a `directory` and those
+  below it, of an `agent`, of a `model`, of a `kind` (`root` by default,
+  `subagent` or `all`), the caller's `own`, and with `archived` the archived
+  ones too. A result that was cut says the `next_offset` to go on from.
+- **`get`** reads one session and the sessions below it at any depth.
+- **`usage`** totals the tokens used in a period, by any of `model`,
+  `agent`, `directory`, `kind` and `day` (`group_by`). It counts the
+  assistant messages created in the period, each under its own model and
+  agent; a session's own totals, which a list shows, cover its whole life
+  and are not used.
+- **Usage is read one of two ways, and `source` says which.** With nothing
+  filtered and groups of `model` and `day` only, the service's own
+  statistics answer in seconds. Anything else, and a service without the
+  statistics, reads every session's messages a few sessions at a time: a
+  month on a machine in daily use took a minute, where the statistics took
+  four seconds. Both count the same messages.
+- **A result that could not read everything says so.** `partial` comes with
+  `unread`: the sessions or days not read before the call's time ended, and
+  the messages still being written. The call succeeds, a session counts
+  whole or not at all, and the newest are read first: a narrower period, or
+  a longer `wait_seconds`, reads the rest.
+- **No content is returned**: no message, no tool call, no metadata. A
+  title comes only with `titles`, a cost only with `costs`; a cost is what
+  the service recorded in US dollars and is 0 where a provider reports none.
+- **Tokens are five parts that do not overlap**: `input`, `output`,
+  `reasoning`, `cache_read` and `cache_write`. No sum of them is given.
+- **Only the service is read**, never its database, and the statistics are
+  an experimental route of OpenCode: without it usage is counted from the
+  messages.
+
+## Grants (`grants`)
+
+Off by default. Delegates bounded writes for jobs where no person can answer;
+see [Writes no one is there to approve](permissions.md#writes-no-one-is-there-to-approve).
+
+| Tool                    | What it does                                             | Class          |
+| ----------------------- | -------------------------------------------------------- | -------------- |
+| `opencode_grant_create` | ask a person to delegate one tool's writes within limits | administrative |
+| `opencode_grant_read`   | list grants and their use, or read the usage log         | read           |
+| `opencode_grant_revoke` | remove a grant so no more calls run under it             | overwrite      |
