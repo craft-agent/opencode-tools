@@ -19,6 +19,7 @@ tagged `v<version>`; consumers pin a tag or the same npm version.
   `src/hermes/`) calls.
 - `docs/conventions.md` — the rules every tool follows, and under "The
   OpenCode tools" this package's own.
+- `docs/development.md` — how a tool is added, step by step.
 - Tests sit beside the code they test (`*.test.ts`, `bun test`).
 
 ## Rules
