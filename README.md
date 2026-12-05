@@ -2,125 +2,42 @@
 
 OpenCode tools for coding agents: start, follow, steer and answer sessions from another harness.
 
-| Harness        | Delivery                                       | Pinned by                      |
-| -------------- | ---------------------------------------------- | ------------------------------ |
-| Claude Code    | plugin: MCP server and skills                  | the release tag, as the ref    |
-| Codex          | plugin: MCP server and skills                  | the release tag, as the ref    |
-| Grok Build     | plugin: MCP server and skills                  | the release tag, as `@ref`     |
-| Antigravity    | plugin: MCP server and skills                  | the release tag's tree URL     |
-| Hermes Agent   | native plugin (Python, calls the command line) | the release commit, as the SHA |
-| other MCP host | MCP server from npm                            | the version in the package     |
-
-The tools need [Node.js](https://nodejs.org/) 24 or later and
+It runs in Claude Code, Codex, Grok Build, Antigravity, Hermes Agent and any
+other MCP host. The tools need [Node.js](https://nodejs.org/) 24 or later and
 [OpenCode](https://opencode.ai/) 2.4.2 or later, the version they are tested
 against.
-[`docs/conventions.md`](docs/conventions.md) describes how the tools are named
-and how they behave.
 
 ## Install
 
-Install from a release, never from the default branch: a release is a tag whose
-commit carries the built `dist/`, and the default branch does not. In the
-commands below, `<version>` is a release's version (`1.2.3`) and `<sha>` is the
-commit its tag names:
+Install from a release, never from the default branch: only a release tag
+carries the built `dist/`. In the commands below, `<version>` is a release's
+version (`1.2.3`).
+
+Each harness installs it as a plugin:
 
 ```sh
-gh api repos/craft-agent/opencode-tools/commits/v<version> --jq .sha
-```
-
-The package is not installed into OpenCode itself: the tools drive OpenCode
-from another harness, and a session they start cannot call them.
-
-### Claude Code
-
-```sh
+# Claude Code
 claude plugin marketplace add craft-agent/opencode-tools#v<version>
 claude plugin install opencode-tools@opencode-tools
-```
 
-### Codex
-
-```sh
+# Codex
 codex plugin marketplace add craft-agent/opencode-tools --ref v<version>
 codex plugin add opencode-tools@opencode-tools
-```
 
-Codex turns `-` into `_` in server names, so it shows the tools as
-`mcp__opencode_tools__opencode_*`. It starts the MCP server in the plugin's
-install directory and passes no roots, so the server takes each call's directory
-from what Codex sends with the call: its sandbox state, which the server asks
-for, else the one workspace it names.
-
-The plugin declares `default_tools_approval_mode = "writes"`: Codex asks before
-every tool not marked read-only. A user's
-`[plugins."<plugin>".mcp_servers.<server>]` setting can only tighten it. Setting
-`auto` there yields `prompt` (reads asked too), since Codex treats `auto` and
-`writes` as incomparable.
-
-### Grok Build
-
-```sh
+# Grok Build
 grok plugin install craft-agent/opencode-tools@v<version> --trust
-```
 
-Grok starts the MCP server in the session's working directory.
-
-### Antigravity
-
-Install from the tree of the release tag, never from the default branch, which
-has no built `dist/`; Antigravity clones the tag into
-`~/.gemini/config/plugins/opencode-tools`.
-
-```sh
+# Antigravity
 agy plugin install https://github.com/craft-agent/opencode-tools/tree/v<version>
-```
 
-### Hermes Agent
-
-Hermes installs a commit, not a tag, and the plugin installs disabled:
-
-```sh
+# Hermes Agent installs a commit: <sha> is the one the release tag names
+gh api repos/craft-agent/opencode-tools/commits/v<version> --jq .sha
 hermes plugins install craft-agent/opencode-tools --ref <sha>
 hermes plugins enable opencode-tools
 ```
 
-If a Hermes gateway is already running, restart it (`hermes gateway restart`) to
-load the plugin.
-
-The plugin runs the Node it found when Hermes started. If a version manager
-removes that version while Hermes runs, a call looks for Node again; when it
-finds none, restart Hermes from a shell where `node` runs.
-
-When the package's writes depend on another Hermes plugin, such as a guard
-that blocks writes no one is there to approve, name it in `require_plugins`.
-Hermes keeps loading this plugin when that one fails to import or register,
-and treats a manifest's `requires_plugins` as advisory. With the setting,
-while a named plugin is not loaded, every write is refused before it is
-approved, even under `--yolo`, `approvals.mode: off` or a remembered answer,
-naming the plugin that is missing. Reads still run.
-
-```yaml
-plugins:
-  entries:
-    opencode-tools:
-      settings:
-        require_plugins: [write-guard]
-```
-
-### Any other MCP host
-
-Add the server to the host's MCP configuration. Flags go in `args`:
-
-```json
-{
-  "mcpServers": {
-    "opencode-tools": {
-      "command": "npx",
-      "args": ["-y", "@craftsamo/opencode-tools@<version>", "--read-only"]
-    }
-  }
-}
-```
+[`docs/install.md`](docs/install.md) covers any other MCP host, and what each
+harness needs to know after installing.
 
 ## The OpenCode service
 
@@ -929,6 +846,15 @@ bounds. Where each harness reads them:
   Claude Code, decline the project MCP server it offers from that file.
 
 How a release is made is in [`RELEASING.md`](RELEASING.md).
+
+## Documentation
+
+| Document                           | What it covers                                                  |
+| ---------------------------------- | --------------------------------------------------------------- |
+| [Install](docs/install.md)         | every harness's install steps and what to know after installing |
+| [Conventions](docs/conventions.md) | how the tools are named and how they behave                     |
+| [Releasing](RELEASING.md)          | how a release is made                                           |
+| [Contributing](CONTRIBUTING.md)    | how to propose a change and get it merged                       |
 
 ## License
 
