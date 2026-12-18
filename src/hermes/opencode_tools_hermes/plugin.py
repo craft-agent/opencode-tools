@@ -33,8 +33,9 @@ def register(ctx: PluginContext) -> None:
     Every tool refuses a delegated subagent's call and one from a session no person converses in;
     the child sessions come from the ``subagent_start`` hook. A call's caller is its conversation's
     route when Hermes binds one, else its session id. With the ``notify`` setting on, a call whose
-    result shows a run ``running`` in a chat on a messaging platform starts a notifier that hands
-    the run's next stop to that chat (see ``notifier``); it needs ``opencode_run_read`` selected.
+    result shows a run ``running`` in a chat on a messaging platform, or in a conversation one of
+    Hermes' apps started, starts a notifier that hands the run's next stop to that conversation (see
+    ``notifier``); it needs ``opencode_run_read`` selected.
 
     The tools run in the package's command line, so node and ``dist/cli.js``
     must be there and ``list`` must answer. When they are not, or a setting is

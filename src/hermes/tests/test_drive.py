@@ -15,6 +15,7 @@ from support import LISTING, FakeCliCase, StubContext, notice, notifier, route, 
 
 CHAT = "agent:main:telegram:dm:100"
 THREAD = "agent:main:telegram:group:200:7"
+APP = "agent:main:local:dm:local-3f2a9c"
 JOIN_SECONDS = 5
 READ, START, REPLY = "demo_thing_read", "opencode_run_start", "opencode_request_reply"
 TOOLS = [
@@ -197,6 +198,23 @@ class DriveTest(FakeCliCase):
         self.assertNotIn(notifier.NOTE_KEY, self.started_in(local))
         self.assertEqual(len(self.gate.waits), 2)
         self.assertEqual(local.injected, [])
+
+    def test_in_a_conversation_an_app_started_a_notice_that_finds_the_run_running_is_followed_by_another(self) -> None:
+        ctx = self.chat("desktop")
+        self.assertEqual(self.started_in(ctx, APP)[notifier.NOTE_KEY], notifier.NOTE)
+        self.gate.answer = {"result": {"session": "ses_1", "state": "running", "timed_out": True}}
+        self.gate.release.set()
+        self.finish()
+        [(text, key)] = ctx.injected
+        self.assertEqual(key, APP)
+        self.assertIn(": still running after 20 minutes.", text)
+        self.gate.release.clear()
+        self.gate.began.clear()
+        with session_context(values_of(APP)):
+            read = json.loads(ctx.tools[notifier.WAIT_TOOL]["handler"]({"method": "get", "session": "ses_1"}, session_id="s-1"))
+        self.assertIn(notifier.NOTE_KEY, read)
+        self.assertTrue(self.gate.began.wait(JOIN_SECONDS))
+        self.assertEqual(len(self.gate.waits), 2)
 
     def test_a_notice_with_more_pending_requests_than_fit_says_how_many_it_left_out(self) -> None:
         ctx = self.chat()

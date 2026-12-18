@@ -11,6 +11,7 @@ from unittest import mock
 from support import CWD, StubContext, notice, notifier, route, runtime, session_context
 
 KEY = "agent:main:telegram:dm:100"
+APP = "agent:main:local:dm:local-3f2a9c"
 CALLER = "--caller=route:" + "a" * 64
 FLAGS = ["--toolsets", "things", "--wait-seconds", "120"]
 JOIN_SECONDS = 5
@@ -175,13 +176,31 @@ class StartTest(NotifierCase):
         self.assertIn(notifier.NOTE_KEY, json.loads(text))
         self.assertEqual(len(self.notifiers.threads()), 1)
 
+    def test_a_conversation_one_of_hermes_apps_started_gets_one_as_a_chat_does(self) -> None:
+        self.ctx = StubContext(surface="desktop", inject=True)
+        self.fresh(read=lambda: route.Route(APP, "u-1"))
+        self.assertIn(notifier.NOTE_KEY, json.loads(self.tell(told_doc("running"))))
+        self.finish_all()
+        [(_, key)] = self.ctx.injected
+        self.assertEqual(key, APP)
+
+    def test_the_conversation_s_surface_tells_and_not_the_client_of_the_turn(self) -> None:
+        running = told_doc("running")
+        injected = StubContext(surface="desktop", inject=True)
+        injected.turn_client = lambda: None  # the turn a notice starts names no client
+        self.fresh(ctx=injected)
+        self.assertIn(notifier.NOTE_KEY, json.loads(self.tell(running)))
+        from_an_app = StubContext(surface="tui", inject=True)
+        from_an_app.turn_client = lambda: {"name": "hermes-webapp", "kind": "webapp"}
+        self.assertNoNotifier(running, ctx=from_an_app)
+
     def test_nothing_starts_where_a_notice_could_not_be_handed_over(self) -> None:
         running = told_doc("running")
         self.assertNoNotifier(running, enabled=False)
         self.assertNoNotifier(running, read=lambda: None)
         self.assertNoNotifier(running, ctx=StubContext(surface="telegram"))
         self.assertNoNotifier(running, ctx=StubContext())
-        for surface in (*sorted(notifier.NO_NOTIFIER_SURFACES), "", 5):
+        for surface in ("cli", "tui", "acp", "local", "tool", "codex", "gateway", "kanban", "", 5):
             with self.subTest(surface=surface):
                 self.assertNoNotifier(running, ctx=StubContext(surface=surface, inject=True))
 
@@ -262,6 +281,8 @@ class HandingOverTest(NotifierCase):
         self.assertIn("opencode-tools", line)
         self.assertIn("ses_1", line)
         self.assertIn("allow_gateway_injection", line)
+        self.assertIn("the conversation must still be open", line)
+        self.assertIn("sessions.orphan_end_grace_s", line)
         self.assertEqual(len(self.ctx.injected), 1)
         self.assertNotIn(KEY, line)
         self.assertNotIn("Done.", line)
