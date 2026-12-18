@@ -24,8 +24,9 @@ session context, which is where a tool call's conversation is.
 
 ## Notifications
 
-A conversation in a chat can be told when a run it started stops, so the agent
-does not hold a turn open waiting. It is off until you turn on two things:
+A conversation in a chat, or one that began in Hermes' desktop app, Webapp or
+Hermes Mobile, can be told when a run it started stops, so the agent does not
+hold a turn open waiting. It is off until you turn on two things:
 the plugin's `notify`, and Hermes' own grant for the plugin to start a turn.
 
 ```yaml
@@ -38,10 +39,11 @@ plugins:
 ```
 
 - **When a call's result shows a run `running`**, in a chat on a messaging
-  platform, the result also carries `notification`, and the agent ends its
-  turn. At the run's next stop (completed, failed, interrupted, waiting on a
-  request, or retrying its provider), or after 20 minutes without one, the
-  conversation gets one notice, which starts a turn.
+  platform or in a conversation one of Hermes' apps started, the result also
+  carries `notification`, and the agent ends its turn. At the run's next
+  stop (completed, failed, interrupted, waiting on a request, or retrying its
+  provider), or after 20 minutes without one, the conversation gets one
+  notice, which starts a turn.
 - **A notice** says that it is a notification and not something a person
   typed, which run it is of, its state, the requests it waits on or the head
   of its reply, and what to read next. It has at most 4000 characters; a
@@ -51,10 +53,28 @@ plugins:
   itself is not told again. A gateway that restarts ends its notifiers; the
   agent's next read of a running run starts another. While it waits, a
   notifier asks the OpenCode service once a second.
-- **With `notify` on and Hermes' grant missing**, a result still says a
-  notification follows and none does; Hermes' log names the setting.
-- **A session at the command line, in the TUI, in the desktop app or in an
-  editor, and a cron job, get no notification.** They wait with
+- **An app's conversation is one the desktop app, the Webapp or Hermes
+  Mobile started**, and it is told whichever client sends its turns. One the
+  TUI started is not told, even when it is continued from an app. The
+  desktop app and the Webapp show the turn a notice starts as it runs, and
+  its reply stays in the conversation.
+- **Hermes closes an app's conversation when nobody has it open**, once its
+  last viewer has been gone for `sessions.orphan_end_grace_s` seconds (300
+  by default), and a notice for a closed conversation is lost. To be told of
+  a run that outlasts that, keep the app open, or raise the setting in the
+  profile's `config.yaml`; `0` keeps a conversation open until it is closed
+  in the app.
+
+  ```yaml
+  sessions:
+    orphan_end_grace_s: 0
+  ```
+
+- **With `notify` on and Hermes' grant missing, or in a conversation Hermes
+  has closed**, a result still says a notification follows and none does;
+  Hermes' log names both causes.
+- **A session the command line, the TUI or an editor started, and a cron
+  job, get no notification.** They wait with
   `opencode_run_read` method `wait`, within `wait_seconds`. Hermes ends one
   tool call after `timeouts.tools.sequential_call` seconds, 420 by default,
   and the plugin ends a call 30 seconds after `wait_seconds`, so keep

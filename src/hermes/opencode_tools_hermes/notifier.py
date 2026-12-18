@@ -30,9 +30,12 @@ NOTIFY_SECONDS = 1200
 #: The most notifiers at once; a run past it gets none, and its result does not promise one.
 MAX_NOTIFIERS = 32
 
-#: The surfaces that are no chat on a messaging platform: a local session's (``local`` is its platform's own
-#: name, which a Hermes that binds no launch policy gives) and Hermes' own workers'.
-NO_NOTIFIER_SURFACES = frozenset({"cli", "tui", "desktop", "acp", "local", "tool", "codex", "gateway", "kanban"})
+#: The surfaces no notice is handed to: a session the command line, the TUI or an editor started (``local`` is
+#: its platform's own name, which a Hermes that binds no launch policy gives) and Hermes' own workers'. A chat
+#: on a messaging platform gets one, and so does ``desktop``: a conversation one of Hermes' apps started (the
+#: desktop app, the Webapp, Hermes Mobile), whatever client sent the turn. The turn a notice starts keeps the
+#: conversation's surface and names no client, so the surface is what tells.
+NO_NOTIFIER_SURFACES = frozenset({"cli", "tui", "acp", "local", "tool", "codex", "gateway", "kanban"})
 
 #: The tool a notifier waits with.
 WAIT_TOOL = RUN_READ_TOOL
@@ -155,7 +158,8 @@ class Notifiers:
         That is ``text`` itself, or the same JSON with ``NOTE_KEY`` added beside ``result`` when a
         notifier waits on the run: one that was already there, or one this call starts. A notifier is
         started when the run is plainly running, ``enabled``, the context can hand a message over, the
-        call has a route, the session is on a messaging platform and fewer than ``MAX_NOTIFIERS`` wait.
+        call has a route, the session is a chat on a messaging platform or a conversation one of Hermes'
+        apps started, and fewer than ``MAX_NOTIFIERS`` wait.
         A state the caller reads while a notifier waits is kept, so the notifier says nothing of it.
 
         This runs in the handler's thread and never raises.
@@ -269,7 +273,12 @@ class Notifiers:
             return unread_notice(session, "what it answered could not be read")
 
     def _hand(self, text: str, session: str, key: str) -> None:
-        """Give Hermes the notice for the conversation ``key``; log one line when it did not take it. It never raises."""
+        """Give Hermes the notice for the conversation ``key``; log one line when it did not take it. It never raises.
+
+        Hermes does not say why, so the line names the two causes a person can act on: the plugin's grant,
+        and a conversation that is closed, as Hermes closes an app's conversation once its last viewer has
+        been gone for a while.
+        """
         try:
             inject = getattr(self._ctx, "inject_message", None)
             accepted = inject(text, session_key=key) if callable(inject) else False
@@ -278,7 +287,8 @@ class Notifiers:
         if accepted is not True:
             logger.warning(
                 "%s did not hand a notice of run %s to its conversation: Hermes did not take it; "
-                "plugins.entries.%s.allow_gateway_injection must be true",
+                "plugins.entries.%s.allow_gateway_injection must be true, and the conversation must still be open "
+                "(Hermes closes an app's conversation sessions.orphan_end_grace_s seconds after its last viewer left)",
                 project.PLUGIN_NAME,
                 session,
                 project.PLUGIN_NAME,

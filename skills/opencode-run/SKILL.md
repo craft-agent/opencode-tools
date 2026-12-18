@@ -225,8 +225,9 @@ This is Hermes Agent's alone. In any other harness no result carries the
 field, and a run is followed with `wait` as above.
 
 Where the person turned notifications on, in a chat on a messaging
-platform, a result that shows a run `running` also carries `notification`,
-beside `result`. Then:
+platform or in a conversation one of Hermes' apps started (the desktop app,
+the Webapp, Hermes Mobile), a result that shows a run `running` also carries
+`notification`, beside `result`. Then:
 
 - **End your turn instead of waiting.** Tell the person that the run is
   under way and that you will come back to it. At the run's next stop
@@ -244,10 +245,12 @@ beside `result`. Then:
   starts no second one, and a stop you have read yourself is not told
   again. After a notice that found the run still `running`, the next read
   that shows it running starts another.
-- **A notice can fail to arrive**, after a restart or where a setting is
-  missing. When the person writes before one came, read the run first.
-- **A result without `notification` gets none**: a session at a command
-  line or in a desktop app, or one where the setting is off. Wait as above.
+- **A notice can fail to arrive**: after a restart, where a setting is
+  missing, or in an app's conversation that Hermes closed after the person
+  left the app. When the person writes before one came, read the run first.
+- **A result without `notification` gets none**: a session the command
+  line, the TUI or an editor started, or one where the setting is off. Wait
+  as above.
 
 ## Continue a run
 

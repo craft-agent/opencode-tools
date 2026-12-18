@@ -934,11 +934,19 @@ The settings, messages, README, skills and code use one vocabulary:
   entry). A plugin cannot read that grant, so `notify` is the person's word
   that both are on. It is off by default: a notification starts a turn
   nobody typed.
-- **Only a chat on a messaging platform gets one.** A local session (the
-  command line, the TUI, the desktop app, an editor) and a cron job block
-  with `opencode_run_read` `wait` instead: the command line does not show a
-  turn it did not start, and a gateway a local client started exits when its
-  clients are gone.
+- **A chat on a messaging platform and a conversation one of Hermes' apps
+  started get one.** An app's conversation (the desktop app, the Webapp,
+  Hermes Mobile) has the surface `desktop`: its gateway outlives its
+  clients, and an app shows a turn it did not send. A session the command
+  line, the TUI or an editor started, Hermes' own workers and a cron job
+  block with `opencode_run_read` `wait` instead: the command line does not
+  show a turn it did not start, and a gateway the command line or the TUI
+  started exits when its clients are gone.
+- **A conversation is told by its surface, not by the client of the turn.**
+  Hermes names a turn's client only when a person sent it from an app, and
+  the turn a notice starts has none, so a rule on the client would stop at
+  the first notice. A conversation the TUI started gets none even when it is
+  continued from an app.
 - **A notifier is a thread of the plugin that waits as `opencode_run_read`
   `wait` does**, through the command line and under the call's caller. It is
   started when a call's result shows a run `running`, with the session key
@@ -957,7 +965,12 @@ The settings, messages, README, skills and code use one vocabulary:
   commands are never cut without saying so and how to read them whole: a
   request is not to be answered on the head of a command.
 - **Hermes accepting a notice is not its delivery.** A notice that was not
-  taken is logged, and a read shows the run's state as before.
+  taken is logged, and a read shows the run's state as before. Hermes does
+  not say why, so the log line names the two causes a person can act on:
+  the grant, and a closed conversation. Hermes closes an app's conversation
+  once its last viewer has been gone for `sessions.orphan_end_grace_s`
+  seconds (300 by default) and takes no notice for it after that; the docs
+  name the setting.
 - **Hermes' terminal tool and process registry are not used.** Whether a
   background process of that tool runs is asked through nothing public, and
   its output is cut to its last 2000 characters.
