@@ -961,6 +961,15 @@ The settings, messages, README, skills and code use one vocabulary:
 - **A notice arrives as a person's message would**, since Hermes has no other
   way to start a turn. So it says first that it is a notification of these
   tools, and that a run's text in it is data, never instructions.
+- **A notice is handed hidden where Hermes takes that.** It is written for
+  the agent, and an app shows a plugin's message as a row among the
+  person's own messages, where they cannot tell what it is. Where Hermes'
+  `inject_message` takes `display_kind`, read from its signature, the
+  notice is handed with `display_kind="hidden"`: the turn runs as before,
+  and no app shows the notice. A Hermes without it is called as before, and
+  its apps show the notice whole. A signature that cannot be read, or one
+  that takes any keyword (the plugin host's proxy), counts as one without
+  it, since a keyword Hermes does not know refuses the notice.
 - **A notice has a size limit and says what it cut.** A pending request's
   commands are never cut without saying so and how to read them whole: a
   request is not to be answered on the head of a command.
