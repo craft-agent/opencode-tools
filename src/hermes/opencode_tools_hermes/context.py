@@ -15,7 +15,8 @@ class PluginContext(Protocol):
     ``profile_name`` is read when present, for a conversation's caller (see ``caller.profile_name``).
     ``in_delegated_child()`` is read when present, to refuse a delegated subagent (see ``refusal.delegated``).
     ``inject_message(content, session_key=...)`` is used when present, to hand a notice to a conversation
-    (see ``notifier.Notifiers``).
+    (see ``notifier.Notifiers``); ``display_kind="hidden"`` is passed too when the method takes it
+    (see ``notifier.takes_display_kind``).
     """
 
     def get_config(self, key: str, default: Any = None) -> Any:
