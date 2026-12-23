@@ -10,5 +10,6 @@ export const REQUEST_TRANSLATIONS: Translations = {
     Rejects: "却下の件数",
     Answers: "回答の件数",
     Replies: "返信の内容",
+    Worktree: "ワークツリー",
   },
 }

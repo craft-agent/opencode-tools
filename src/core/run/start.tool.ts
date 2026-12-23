@@ -1,14 +1,15 @@
-import { DEFAULT_WAIT_SECONDS, WAIT_SECONDS_OPTION, startDeadline } from "../deadline"
+import { DEFAULT_WAIT_SECONDS, WAIT_SECONDS_OPTION, startDeadline, type Deadline } from "../deadline"
 import { realOrGiven } from "../paths"
 import type { Policy, Role } from "../role"
 import { withService } from "../service/connect"
 import { directoryOf } from "../service/directory"
 import { roleNamed } from "../service/ready"
-import { defineTool, type CallValue, type ToolSpec } from "../tool"
+import { defineTool, type CallDescription, type CallValue, type ToolContext, type ToolSpec } from "../tool"
 import { ownedSession } from "./owned"
 import { startRun } from "./start"
 import { START_TOOL_IDS, checkStart } from "./start.checks"
 import { MAX_BRIEF, startInput, startOutput, type StartInput } from "./start.schemas"
+import { targetOf, widensTargets, withWorktree } from "./target"
 
 /** The `Model` value of a new session whose role names no model. */
 const MODEL_UNNAMED = "the agent's, else the service's default"
@@ -66,6 +67,18 @@ function descriptionOf(policy: Policy): string {
   )
 }
 
+/**
+ * The directory a start writes in: the continued session's own, else the real
+ * path of the one a new session starts in.
+ */
+async function startDirectory(args: StartInput, ctx: ToolContext, deadline: Deadline): Promise<string> {
+  const { session: sessionID } = args
+  if (sessionID === undefined) return realOrGiven(await directoryOf(args, ctx))
+  return withService(ctx, async (service) => (await ownedSession(service, sessionID, ctx.caller)).session.directory, {
+    deadline,
+  })
+}
+
 /** The start tool of `policy`: the same code for both, which differ in the roles they take and in their write class. */
 function startToolOf(policy: Policy): ToolSpec<typeof startInput, typeof startOutput> {
   const write = policy === "write"
@@ -77,20 +90,15 @@ function startToolOf(policy: Policy): ToolSpec<typeof startInput, typeof startOu
     toolset: "run",
     class: write ? "overwrite" : "add",
     async targets(args, ctx) {
-      const { session: sessionID } = args
-      if (sessionID === undefined) return [await realOrGiven(await directoryOf(args, ctx))]
-      return withService(
-        ctx,
-        async (service) => [(await ownedSession(service, sessionID, ctx.caller)).session.directory],
-        { deadline: startDeadline(ctx) },
-      )
+      const deadline = startDeadline(ctx)
+      return [await targetOf(await startDirectory(args, ctx, deadline), ctx, deadline)]
     },
     gate(args, ctx) {
       checkStart(args, policy, ctx)
     },
-    describe(args, ctx) {
+    async describe(args, ctx) {
       const { name, role } = roleNamed(args.role, ctx)
-      return {
+      const description: CallDescription = {
         facts: [
           { label: "Role", value: name },
           { label: "Agent", value: role.agent },
@@ -100,6 +108,8 @@ function startToolOf(policy: Policy): ToolSpec<typeof startInput, typeof startOu
         ],
         text: { label: "Brief", body: args.brief },
       }
+      if (!widensTargets(ctx)) return description
+      return withWorktree(description, await startDirectory(args, ctx, startDeadline(ctx)), ctx)
     },
     bounds: {
       role: {

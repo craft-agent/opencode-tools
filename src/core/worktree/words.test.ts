@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, test } from "bun:test"
 import { wholeCallDescription } from "../describe"
 import { cleanup } from "../run/git.testing"
+import { widenedContext } from "../run/target.testing"
 import { allWords, toolWords, untranslated } from "../words.testing"
 import { RUN, enterSetup, seedCompleted } from "./enter.testing"
 import { opencodeWorktreeEnter } from "./enter.tool"
@@ -12,7 +13,10 @@ afterEach(cleanup)
 
 const SPECS = [opencodeWorktreeEnter, opencodeWorktreeLeave]
 
-/** The descriptions of an enter, and of a leave that leaves sessions behind from a detached HEAD. */
+/**
+ * The descriptions of an enter, of a leave that leaves sessions behind from a
+ * detached HEAD, and of an enter from a worktree whose target is widened.
+ */
 async function descriptions() {
   const entering = await enterSetup({ cloned: true })
   await seedCompleted(entering)
@@ -23,7 +27,14 @@ async function descriptions() {
   seedOccupant(leaving, "ses_theirs", "other")
   detach(leaving)
   const leave = await wholeCallDescription(opencodeWorktreeLeave, { session: RUN }, leaving.ctx)
-  return [enter, leave]
+
+  const moving = await enteredSetup()
+  const widened = await wholeCallDescription(
+    opencodeWorktreeEnter,
+    { session: RUN, branch: "feature/two", base: "head" },
+    widenedContext(moving.ctx, moving.root),
+  )
+  return [enter, leave, widened]
 }
 
 describe("WORKTREE_TRANSLATIONS", () => {

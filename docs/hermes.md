@@ -18,6 +18,10 @@ In Hermes a run belongs to the conversation that started it.
   that profile, and narrow its toolsets per platform with `hermes tools`. The
   package names no profile.
 
+Each job in a worktree of its own asks for its approvals anew;
+[One answer for every worktree](permissions.md#one-answer-for-every-worktree)
+says how one answer can cover the next jobs too.
+
 The plugin reads four Hermes modules outside the plugin context it is handed:
 the Node finder, the agent's working directory, its display language, and the
 session context, which is where a tool call's conversation is.

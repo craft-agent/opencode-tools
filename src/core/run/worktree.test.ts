@@ -1,8 +1,8 @@
 import { afterEach, describe, expect, test } from "bun:test"
-import { mkdir, symlink, writeFile } from "node:fs/promises"
-import { join } from "node:path"
+import { cp, mkdir, symlink, writeFile } from "node:fs/promises"
+import { join, relative } from "node:path"
 import { callOf, checkout, cleanup, git, runtimeWith, tempDir } from "./git.testing"
-import { readWorktree, refuseProtected } from "./worktree"
+import { isLinkedWorktree, readWorktree, refuseProtected } from "./worktree"
 
 afterEach(cleanup)
 
@@ -90,6 +90,74 @@ describe("readWorktree", () => {
       code: "upstream_error",
       message: expect.stringContaining("git is not installed"),
     })
+  })
+})
+
+describe("isLinkedWorktree", () => {
+  const linked = (directory: string) => {
+    const { ctx, deadline } = callOf()
+    return isLinkedWorktree(directory, ctx, deadline)
+  }
+
+  test("is true for a linked worktree, on a branch, detached or through a symlink", async () => {
+    const main = await checkout()
+    const worktree = join(await tempDir(), "linked")
+    git(main, "worktree", "add", "-b", "side", worktree)
+    expect(await linked(worktree)).toBe(true)
+    const link = join(await tempDir(), "link")
+    await symlink(worktree, link)
+    expect(await linked(link)).toBe(true)
+    git(worktree, "checkout", "--detach")
+    expect(await linked(worktree)).toBe(true)
+  })
+
+  test("is false for a main checkout, a clone, a submodule and a directory outside any repository", async () => {
+    const main = await checkout()
+    const outside = await tempDir()
+    const clone = join(await tempDir(), "clone")
+    git(outside, "clone", main, clone)
+    git(main, "-c", "protocol.file.allow=always", "submodule", "add", await checkout(), "module")
+    for (const directory of [main, clone, join(main, "module"), outside]) {
+      expect(await linked(directory)).toBe(false)
+    }
+  })
+
+  test("is false for a copy of a linked worktree's folder, which git answers for as the original", async () => {
+    const parent = await tempDir()
+    const worktree = join(parent, "linked")
+    const copy = join(parent, "copy")
+    git(await checkout(), "worktree", "add", "-b", "side", worktree)
+    await cp(worktree, copy, { recursive: true })
+    expect(git(copy, "rev-parse", "--show-toplevel").trim()).toBe(copy)
+    expect(await linked(copy)).toBe(false)
+    expect(await linked(worktree)).toBe(true)
+  })
+
+  test("is false for a worktree whose registration names another file", async () => {
+    const worktree = join(await tempDir(), "linked")
+    git(await checkout(), "worktree", "add", "-b", "side", worktree)
+    const gitDir = git(worktree, "rev-parse", "--path-format=absolute", "--git-dir").trim()
+    for (const name of ["file.txt", "missing"]) {
+      await writeFile(join(gitDir, "gitdir"), `${join(worktree, name)}\n`)
+      expect(await linked(worktree)).toBe(false)
+    }
+  })
+
+  test("is true for a worktree registered by a relative path", async () => {
+    const main = await checkout()
+    const worktree = join(await tempDir(), "linked")
+    git(main, "worktree", "add", "-b", "side", worktree)
+    const gitDir = git(worktree, "rev-parse", "--path-format=absolute", "--git-dir").trim()
+    await writeFile(join(gitDir, "gitdir"), `${relative(gitDir, join(worktree, ".git"))}\n`)
+    expect(await linked(worktree)).toBe(true)
+  })
+
+  test("is false for a subdirectory of a linked worktree", async () => {
+    const worktree = join(await tempDir(), "linked")
+    git(await checkout(), "worktree", "add", "-b", "side", worktree)
+    const sub = join(worktree, "sub")
+    await mkdir(sub)
+    expect(await linked(sub)).toBe(false)
   })
 })
 

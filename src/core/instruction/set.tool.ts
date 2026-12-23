@@ -1,6 +1,7 @@
 import { DEFAULT_WAIT_SECONDS, WAIT_SECONDS_OPTION } from "../deadline"
 import { ownedSession } from "../run/owned"
 import { NOTE_KEY } from "../run/note"
+import { sessionTargets, withWorktree } from "../run/target"
 import { withService } from "../service/connect"
 import { defineTool } from "../tool"
 import { entriesOfSession } from "./entries"
@@ -39,8 +40,7 @@ export const opencodeInstructionSet = defineTool({
   description: DESCRIPTION,
   toolset: "instruction",
   class: "overwrite",
-  targets: (args, ctx) =>
-    withService(ctx, async (service) => [(await ownedSession(service, args.session, ctx.caller)).session.directory]),
+  targets: (args, ctx) => withService(ctx, (service) => sessionTargets(service, args.session, ctx)),
   async gate(args, ctx) {
     checkSet(args)
     await withService(ctx, async (service) => {
@@ -52,13 +52,14 @@ export const opencodeInstructionSet = defineTool({
     withService(ctx, async (service) => {
       const { session } = await ownedSession(service, args.session, ctx.caller)
       const replaces = (await entriesOfSession(service, session.id)).some((entry) => entry.key === args.key)
-      return {
+      const description = {
         facts: [
           { label: "Replaces", value: { text: replaces ? REPLACES_YES : REPLACES_NO } },
           { label: "Key", value: args.key },
         ],
         text: { label: "Value", body: args.value },
       }
+      return withWorktree(description, session.directory, ctx)
     }),
   bounds: { value_length: { kind: "max", description: "The most characters of the value." } },
   measure: (args) => ({ value_length: [...args.value].length }),

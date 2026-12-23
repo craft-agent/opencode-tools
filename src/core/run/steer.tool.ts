@@ -6,6 +6,7 @@ import { MAX_BRIEF } from "./start.schemas"
 import { checkSteer, requireRunning, steerRun } from "./steer"
 import { steerInput, steerOutput } from "./steer.schemas"
 import { lookAtRun } from "./summary"
+import { sessionTargets, withWorktree } from "./target"
 
 const DESCRIPTION =
   "Steer an OpenCode run: add a correction for the turn it has in flight. " +
@@ -32,8 +33,7 @@ export const opencodeRunSteer = defineTool({
   description: DESCRIPTION,
   toolset: "run",
   class: "add",
-  targets: (args, ctx) =>
-    withService(ctx, async (service) => [(await ownedSession(service, args.session, ctx.caller)).session.directory]),
+  targets: (args, ctx) => withService(ctx, (service) => sessionTargets(service, args.session, ctx)),
   async gate(args, ctx) {
     checkSteer(args)
     await withService(ctx, async (service) => void (await requireRunning(service, args.session, ctx)))
@@ -42,13 +42,14 @@ export const opencodeRunSteer = defineTool({
     withService(ctx, async (service) => {
       const { session, binding } = await ownedSession(service, args.session, ctx.caller)
       const { state } = await lookAtRun(service, session, ctx)
-      return {
+      const description = {
         facts: [
           { label: "Role", value: binding.role },
           { label: "State", value: state.state },
         ],
         text: { label: "Message", body: args.message },
       }
+      return withWorktree(description, session.directory, ctx)
     }),
   bounds: { message_length: { kind: "max", description: "The most characters of the message." } },
   measure: (args) => ({ message_length: [...args.message].length }),

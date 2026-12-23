@@ -14,5 +14,6 @@ export const WORKTREE_TRANSLATIONS: Translations = {
     Sessions: "移動するセッション数",
     "Left behind": "残るセッション数",
     none: "なし",
+    From: "移動元",
   },
 }
