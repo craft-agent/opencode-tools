@@ -94,8 +94,9 @@ class OptionFlagsTest(unittest.TestCase):
             ["--roles", '{"review":{"agent":"plan","policy":"read-only"}}'],
         )
 
-    def test_an_empty_mapping_gives_no_flag(self) -> None:
-        self.assertEqual(settings.option_flags(StubContext({"roles": {}}), {"roles": "json"}), [])
+    def test_an_empty_mapping_is_said_and_null_is_absent(self) -> None:
+        self.assertEqual(settings.option_flags(StubContext({"roles": {}}), {"roles": "json"}), ["--roles", "{}"])
+        self.assertEqual(settings.option_flags(StubContext({"roles": None}), {"roles": "json"}), [])
 
     def test_a_json_setting_that_is_no_mapping_is_refused(self) -> None:
         for value in (["plan"], "plan", 3, True, {1: "a"}):

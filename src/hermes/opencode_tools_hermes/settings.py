@@ -128,8 +128,6 @@ def _option_flag(name: str, declaration: str | dict[str, object], value: Any) ->
     if kind == "json":
         if not isinstance(value, dict) or not all(isinstance(key, str) for key in value):
             raise SettingsError(f'setting "{name}" must be a mapping')
-        if not value:
-            return []
         try:
             return [flag, json.dumps(value, ensure_ascii=False, separators=(",", ":"), allow_nan=False)]
         except (TypeError, ValueError):
