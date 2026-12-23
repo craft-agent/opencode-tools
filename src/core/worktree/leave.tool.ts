@@ -1,5 +1,5 @@
 import { DEFAULT_WAIT_SECONDS, WAIT_SECONDS_OPTION } from "../deadline"
-import { ownedSession } from "../run/owned"
+import { sessionTargets, withWorktree } from "../run/target"
 import { withService } from "../service/connect"
 import { MAX_SHOWN_DIRECTORY } from "../service/directory"
 import { shown } from "../text"
@@ -59,8 +59,7 @@ export const opencodeWorktreeLeave = defineTool({
   description: DESCRIPTION,
   toolset: "worktree",
   class: "overwrite",
-  targets: (args, ctx) =>
-    withService(ctx, async (service) => [(await ownedSession(service, args.session, ctx.caller)).session.directory]),
+  targets: (args, ctx) => withService(ctx, (service) => sessionTargets(service, args.session, ctx)),
   async gate(args, ctx) {
     await withService(ctx, async (service) => void (await planLeave(service, args, ctx)))
   },
@@ -68,7 +67,7 @@ export const opencodeWorktreeLeave = defineTool({
     withService(ctx, async (service) => {
       const { target, movers, leftBehind } = await planLeave(service, args, ctx)
       const { worktree, binding } = target
-      return {
+      const description = {
         facts: [
           { label: "Role", value: binding.role },
           { label: "Worktree", value: shown(worktree.directory, MAX_SHOWN_DIRECTORY) },
@@ -77,6 +76,7 @@ export const opencodeWorktreeLeave = defineTool({
           ...(leftBehind > 0 ? [{ label: "Left behind", value: String(leftBehind) }] : []),
         ],
       }
+      return withWorktree(description, target.directory, ctx)
     }),
   input: leaveInput,
   output: leaveOutput,

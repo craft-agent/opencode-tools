@@ -1,5 +1,5 @@
 import { DEFAULT_WAIT_SECONDS, WAIT_SECONDS_OPTION } from "../deadline"
-import { ownedSession } from "../run/owned"
+import { sessionTargets, withWorktree } from "../run/target"
 import { withService } from "../service/connect"
 import { MAX_SHOWN_DIRECTORY } from "../service/directory"
 import { shown } from "../text"
@@ -47,15 +47,14 @@ export const opencodeWorktreeEnter = defineTool({
   description: DESCRIPTION,
   toolset: "worktree",
   class: "add",
-  targets: (args, ctx) =>
-    withService(ctx, async (service) => [(await ownedSession(service, args.session, ctx.caller)).session.directory]),
+  targets: (args, ctx) => withService(ctx, (service) => sessionTargets(service, args.session, ctx)),
   async gate(args, ctx) {
     await withService(ctx, async (service) => void (await planEnter(service, args, ctx)))
   },
   describe: (args, ctx) =>
     withService(ctx, async (service) => {
       const { target, base, path } = await planEnter(service, args, ctx)
-      return {
+      const description = {
         facts: [
           { label: "Role", value: target.binding.role },
           { label: "Branch", value: args.branch },
@@ -63,6 +62,7 @@ export const opencodeWorktreeEnter = defineTool({
           { label: "Worktree", value: shown(path, MAX_SHOWN_DIRECTORY) },
         ],
       }
+      return withWorktree(description, target.directory, ctx, "From")
     }),
   input: enterInput,
   output: enterOutput,
