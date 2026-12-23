@@ -1,6 +1,7 @@
 import { DEFAULT_WAIT_SECONDS, WAIT_SECONDS_OPTION } from "../deadline"
 import { ownedSession } from "../run/owned"
 import { NOTE_KEY } from "../run/note"
+import { sessionTargets, withWorktree } from "../run/target"
 import { withService } from "../service/connect"
 import { defineTool } from "../tool"
 import { entriesOfSession, valueText } from "./entries"
@@ -30,8 +31,7 @@ export const opencodeInstructionRemove = defineTool({
   description: DESCRIPTION,
   toolset: "instruction",
   class: "overwrite",
-  targets: (args, ctx) =>
-    withService(ctx, async (service) => [(await ownedSession(service, args.session, ctx.caller)).session.directory]),
+  targets: (args, ctx) => withService(ctx, (service) => sessionTargets(service, args.session, ctx)),
   async gate(args, ctx) {
     checkKey(args.key, "write")
     await withService(ctx, async (service) => void (await ownedSession(service, args.session, ctx.caller)))
@@ -40,10 +40,11 @@ export const opencodeInstructionRemove = defineTool({
     withService(ctx, async (service) => {
       const { session } = await ownedSession(service, args.session, ctx.caller)
       const held = (await entriesOfSession(service, session.id)).find((entry) => entry.key === args.key)
-      return {
+      const description = {
         facts: [{ label: "Key", value: args.key }],
         ...(held !== undefined && { text: { label: "Value removed", body: valueText(held.value).text } }),
       }
+      return withWorktree(description, session.directory, ctx)
     }),
   input: removeInput,
   output: removeOutput,

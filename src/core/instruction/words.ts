@@ -16,5 +16,6 @@ export const INSTRUCTION_TRANSLATIONS: Translations = {
     "Value removed": "削除される値",
     yes: "はい",
     no: "いいえ",
+    Worktree: "ワークツリー",
   },
 }
