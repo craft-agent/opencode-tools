@@ -7,6 +7,7 @@ Which runs have a notifier is kept in memory only; it is nothing about a run, an
 
 from __future__ import annotations
 
+import inspect
 import json
 import logging
 import threading
@@ -49,6 +50,10 @@ NOTE = (
     "end this turn instead of waiting for it."
 )
 
+#: What a notice is handed over as, to a Hermes whose ``inject_message`` takes ``display_kind``: the notice is
+#: written for the agent, so that Hermes stores its row hidden and no app shows it to the person as a message.
+NOTICE_DISPLAY_KIND = "hidden"
+
 #: The key the note is added under, beside ``result``.
 NOTE_KEY = "notification"
 
@@ -60,6 +65,18 @@ NotifierKey = tuple[str, str]
 
 #: What a caller that read a run's state knows of it; see ``signature``.
 Signature = tuple[str, ...]
+
+
+def takes_display_kind(inject: Callable[..., Any]) -> bool:
+    """Whether ``inject`` names a ``display_kind`` parameter, keyword-only or not. It never raises.
+
+    A signature that cannot be read, or one with only ``**kwargs`` (as an out-of-process plugin host's
+    proxy has), is not trusted to take it.
+    """
+    try:
+        return "display_kind" in inspect.signature(inject).parameters
+    except (ValueError, TypeError):
+        return False
 
 
 def told_run(document: Mapping[str, Any]) -> tuple[str, Mapping[str, Any]] | None:
@@ -275,13 +292,21 @@ class Notifiers:
     def _hand(self, text: str, session: str, key: str) -> None:
         """Give Hermes the notice for the conversation ``key``; log one line when it did not take it. It never raises.
 
+        The notice is handed with ``display_kind="hidden"`` when ``inject_message`` takes that keyword
+        (see ``takes_display_kind``), else without it.
+
         Hermes does not say why, so the line names the two causes a person can act on: the plugin's grant,
         and a conversation that is closed, as Hermes closes an app's conversation once its last viewer has
         been gone for a while.
         """
         try:
             inject = getattr(self._ctx, "inject_message", None)
-            accepted = inject(text, session_key=key) if callable(inject) else False
+            if not callable(inject):
+                accepted = False
+            elif takes_display_kind(inject):
+                accepted = inject(text, session_key=key, display_kind=NOTICE_DISPLAY_KIND)
+            else:
+                accepted = inject(text, session_key=key)
         except Exception:  # what Hermes raised may hold the key or the text
             accepted = False
         if accepted is not True:

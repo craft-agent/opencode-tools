@@ -131,9 +131,11 @@ class StubContext:
         surface: Any = None,
         delegated_child: Any = None,
         inject: Any = None,
+        display_kind: bool = False,
     ) -> None:
         self.config = config or {}
         self.injected: list[tuple[str, str | None]] = []
+        self.display_kinds: list[str | None] = []
         self.tools: dict[str, dict[str, Any]] = {}
         self.hooks: list[tuple[str, Any]] = []
         self.skills: list[tuple[str, Path, str]] = []
@@ -149,7 +151,18 @@ class StubContext:
                 self.injected.append((content, session_key))
                 return inject(content) if callable(inject) else inject
 
-            self.inject_message = inject_message
+            def inject_message_displayed(
+                content: str,
+                role: str = "user",
+                *,
+                session_key: str | None = None,
+                origin: Any = None,
+                display_kind: str | None = None,
+            ) -> Any:
+                self.display_kinds.append(display_kind)
+                return inject_message(content, role, session_key=session_key, origin=origin)
+
+            self.inject_message = inject_message_displayed if display_kind else inject_message
         if loaded is not None:
             self.loaded = loaded
             self.has_plugin_calls: list[str] = []

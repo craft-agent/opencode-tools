@@ -47,8 +47,12 @@ plugins:
 - **A notice** says that it is a notification and not something a person
   typed, which run it is of, its state, the requests it waits on or the head
   of its reply, and what to read next. It has at most 4000 characters; a
-  request is shown whole or counted as left out, never cut inside. You see
-  the agent's answer to it, not the notice.
+  request is shown whole or counted as left out, never cut inside.
+- **You see the agent's answer to a notice, not the notice**, in a chat and,
+  where Hermes' `inject_message` takes `display_kind`, in an app's
+  conversation too: the plugin hands the notice hidden there. With a Hermes
+  without it, the desktop app, the Webapp and Hermes Mobile show the notice
+  whole, as a row among your messages.
 - **One run has one notifier at a time**, and a stop the agent has read
   itself is not told again. A gateway that restarts ends its notifiers; the
   agent's next read of a running run starts another. While it waits, a

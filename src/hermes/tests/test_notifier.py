@@ -117,6 +117,33 @@ class TellingTest(unittest.TestCase):
         self.assertEqual(notifier.wait_flags([]), own)
 
 
+class TakesDisplayKindTest(unittest.TestCase):
+    def test_a_callable_that_names_the_parameter_takes_it(self) -> None:
+        def keyword_only(content: str, *, display_kind: str | None = None) -> bool:
+            return True
+
+        def plain(content: str, display_kind: str | None = None) -> bool:
+            return True
+
+        self.assertTrue(notifier.takes_display_kind(keyword_only))
+        self.assertTrue(notifier.takes_display_kind(plain))
+
+    def test_a_callable_that_does_not_name_it_does_not(self) -> None:
+        def without(content: str, *, session_key: str | None = None) -> bool:
+            return True
+
+        def only_kwargs(*args: Any, **kwargs: Any) -> bool:
+            return True
+
+        self.assertFalse(notifier.takes_display_kind(without))
+        self.assertFalse(notifier.takes_display_kind(only_kwargs))
+
+    def test_a_signature_that_cannot_be_read_does_not(self) -> None:
+        self.assertFalse(notifier.takes_display_kind(object()))  # type: ignore[arg-type]
+        with mock.patch.object(notifier.inspect, "signature", side_effect=ValueError):
+            self.assertFalse(notifier.takes_display_kind(lambda display_kind: True))
+
+
 class StartTest(NotifierCase):
     def test_a_running_result_starts_a_notifier_that_hands_over_the_stop(self) -> None:
         document = told_doc("running", title="T")
@@ -296,6 +323,25 @@ class HandingOverTest(NotifierCase):
             raise RuntimeError(f"cannot hand over {KEY}")
 
         self.assertTakenNotice(refuse)
+
+    def test_a_notice_is_handed_over_hidden_to_a_hermes_that_takes_the_keyword(self) -> None:
+        self.ctx = StubContext(surface="telegram", inject=True, display_kind=True)
+        self.fresh()
+        self.tell(told_doc("running"))
+        self.finish_all()
+        [(content, key)] = self.ctx.injected
+        self.assertEqual(key, KEY)
+        self.assertTrue(content)
+        self.assertEqual(self.ctx.display_kinds, [notifier.NOTICE_DISPLAY_KIND])
+        self.assertEqual(notifier.NOTICE_DISPLAY_KIND, "hidden")
+
+    def test_a_notice_is_handed_over_without_the_keyword_to_a_hermes_that_lacks_it(self) -> None:
+        self.tell(told_doc("running"))
+        self.finish_all()
+        [(content, key)] = self.ctx.injected
+        self.assertEqual(key, KEY)
+        self.assertTrue(content)
+        self.assertEqual(self.ctx.display_kinds, [])
 
     def test_the_entry_is_gone_before_the_notice_is_handed_over(self) -> None:
         inner: list[str] = []
