@@ -1,4 +1,5 @@
-import { realpath, stat } from "node:fs/promises"
+import { readFile, realpath, stat } from "node:fs/promises"
+import { join, resolve } from "node:path"
 import type { Deadline } from "../deadline"
 import { ToolError } from "../errors"
 import { isWithin } from "../paths"
@@ -61,6 +62,49 @@ export async function readWorktree(directory: string, ctx: GitContext, deadline:
   if (head.code === DETACHED_EXIT_CODE) return { directory: realTop, repository, branch: null }
   if (head.code !== 0) throw unreadable()
   return { directory: realTop, repository, branch: head.stdout.trim() }
+}
+
+/** The paths that tell a linked worktree apart, as `git rev-parse` prints them, one a line. */
+const LINKED_WORKTREE_PATHS = ["--show-toplevel", "--git-dir", "--git-common-dir"]
+
+/** The file of a linked worktree's git directory that names the `.git` file of the worktree it belongs to. */
+const WORKTREE_REGISTRATION = "gitdir"
+
+/**
+ * Whether `gitDir` is registered for the worktree at the real path
+ * `directory`, and not for another or for none that is there.
+ */
+async function isRegisteredFor(gitDir: string, directory: string): Promise<boolean> {
+  try {
+    const registered = (await readFile(join(gitDir, WORKTREE_REGISTRATION), "utf8")).replace(/\n$/, "")
+    return (await realpath(resolve(gitDir, registered))) === join(directory, ".git")
+  } catch {
+    return false
+  }
+}
+
+/**
+ * Whether `directory` is the top level of a linked worktree, one
+ * `git worktree add` made. Only there does git's directory differ from the
+ * common one: in a main checkout, a clone of its own and a submodule the two
+ * are the same. A copy of a worktree's folder reads as one too, so git's
+ * directory must be registered for this very folder.
+ */
+export async function isLinkedWorktree(directory: string, ctx: GitContext, deadline: Deadline): Promise<boolean> {
+  const paths = await runGit(
+    ["rev-parse", "--path-format=absolute", ...LINKED_WORKTREE_PATHS],
+    directory,
+    ctx,
+    deadline,
+  )
+  if (paths.code !== 0) return false
+  const lines = paths.stdout.replace(/\n$/, "").split("\n")
+  if (lines.length !== LINKED_WORKTREE_PATHS.length) return false
+  const resolved = await Promise.all([directory, ...lines].map((path) => realpath(path))).catch(() => undefined)
+  if (resolved === undefined) return false
+  const [realDirectory, realTop, gitDir, commonDir] = resolved
+  if (realDirectory === undefined || gitDir === undefined) return false
+  return realDirectory === realTop && gitDir !== commonDir && isRegisteredFor(gitDir, realDirectory)
 }
 
 /** Refuses a write run in a directory under one of `protectedDirs`. Async, since `isWithin` compares real paths. */
