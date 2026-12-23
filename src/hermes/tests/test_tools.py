@@ -161,7 +161,8 @@ class HandlerTest(FakeCliCase):
         self.assertEqual(
             call["argv"],
             [
-                "run", "demo_thing_create", "--cwd", CWD, "--toolsets", "things", "--exclude-tools", "demo_widget_update",
+                "run", "demo_thing_create", "--cwd", CWD,
+                "--toolsets", "things", "--read-only=false", "--exclude-tools", "demo_widget_update",
                 "--caller=hermes",
             ],
         )
