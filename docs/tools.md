@@ -292,6 +292,9 @@ the plugins a setup has, and they make no branch.
   `origin`'s URL, else after the main checkout's folder. The branch is new,
   and starts at `origin`'s default branch after a fetch (`base` `default`) or
   at the checkout's own commit (`head`). A fetch that fails is a warning.
+- **Each worktree is a target of its own**, so an answer kept for one does not
+  cover the next. `target_worktree_root` names the root instead; see
+  [One answer for every worktree](permissions.md#one-answer-for-every-worktree).
 - **A session is moved only while its run is at rest.** OpenCode wakes a
   session it moves, and the wake takes up what waits for it: a run with
   something active, a turn with no end written, or anything in its inbox is
