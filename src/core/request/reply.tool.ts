@@ -1,5 +1,6 @@
 import { DEFAULT_WAIT_SECONDS, WAIT_SECONDS_OPTION, startDeadline } from "../deadline"
 import { ownedSession } from "../run/owned"
+import { sessionTargets, withWorktree } from "../run/target"
 import { withService, type ServiceConnection } from "../service/connect"
 import { defineTool, type ToolContext } from "../tool"
 import { pendingOf } from "./pending"
@@ -64,15 +65,14 @@ export const opencodeRequestReply = defineTool({
   description: DESCRIPTION,
   toolset: "request",
   class: "overwrite",
-  targets: (args, ctx) =>
-    inTime(ctx, async (service) => [(await ownedSession(service, args.session, ctx.caller)).session.directory]),
+  targets: (args, ctx) => inTime(ctx, (service) => sessionTargets(service, args.session, ctx)),
   async gate(args, ctx) {
     await inTime(ctx, async (service) => void (await planOf(service, args, ctx)))
   },
   describe: (args, ctx) =>
     inTime(ctx, async (service) => {
-      const { plan, binding } = await planOf(service, args, ctx)
-      return describeReplies(plan, binding)
+      const { session, plan, binding } = await planOf(service, args, ctx)
+      return withWorktree(describeReplies(plan, binding), session.directory, ctx)
     }),
   bounds: {
     [APPROVALS_BOUND]: {
