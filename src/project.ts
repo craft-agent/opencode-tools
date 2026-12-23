@@ -42,6 +42,7 @@ export const PROJECT = {
     read_roots: { type: "paths", max: 20 },
     protected_dirs: { type: "paths", max: 50 },
     worktree_root: "path",
+    target_worktree_root: "boolean",
     allowed_providers: { type: "list", max: MAX_ALLOWED_PROVIDERS },
     caller_models: { type: "list", max: MAX_CALLER_MODELS },
   } as Readonly<Record<string, OptionSpec>>,

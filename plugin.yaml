@@ -66,6 +66,9 @@ config_schema:
   worktree_root:
     type: str
     description: Where worktrees are made, as an absolute path; defaults to opencode-tools/worktrees under the user's data directory.
+  target_worktree_root:
+    type: bool
+    description: Lets a write in a linked git worktree under worktree_root name that root as its target, so one answer covers every such worktree. Off by default.
   allowed_providers:
     type: list
     description: The providers a caller may name a model of when it starts a run, by id as OpenCode lists them. Unset, a caller can name no model; a role's own model and alternate need no entry.

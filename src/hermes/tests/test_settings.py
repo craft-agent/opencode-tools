@@ -69,6 +69,7 @@ class OptionFlagsTest(unittest.TestCase):
                 "read_roots": {"type": "paths", "max": 20},
                 "protected_dirs": {"type": "paths", "max": 50},
                 "worktree_root": "path",
+                "target_worktree_root": "boolean",
                 "allowed_providers": {"type": "list", "max": 50},
                 "caller_models": {"type": "list", "max": 20},
             },
