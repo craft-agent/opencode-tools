@@ -368,8 +368,8 @@ Every entry point takes the same settings:
   `boolean` flag takes no value), its variable is `<envPrefix>_<NAME>`
   uppercased, and its setting in the Hermes plugin's configuration is the name
   itself. A flag wins over its variable, a setting over its variable, and a
-  blank text or path or
-  empty list counts as unset. A `path` is trimmed; `~` alone or followed by
+  blank text or path, an empty list or, in that configuration, `false` counts
+  as unset. A `path` is trimmed; `~` alone or followed by
   `/` (or the platform separator) stands for the home directory: `HOME` when
   it is absolute, else the account's.
   The expanded path must be absolute and reaches the tool normalized, without
@@ -790,6 +790,31 @@ The settings, messages, README, skills and code use one vocabulary:
   a person gives for a worktree then covers the later calls there, a
   continued session and its forks included, and nowhere else. A session id
   would make a person answer again for each fork.
+- **With `target_worktree_root` on, a write in a linked worktree under
+  `worktree_root` names that root as its target instead**, with a `/` at its
+  end. Each job gets a worktree of its own, so an answer kept for one
+  directory never meets the next job, and a grant cannot name a directory
+  that does not exist yet. The setting is off by default, since it widens
+  what one answer covers: to every worktree under the root, whatever its
+  repository. It covers no more than that: a main checkout and a clone of its
+  own keep their directory as the target even under the root, and so does
+  whatever git cannot tell, so that a doubt asks the person again. The `/`
+  says that the target is what lies under the root, and keeps it apart from a
+  checkout at the root itself, whose own target is the path without it. An
+  answer is still kept for one tool.
+- **A widened target is shown beside the worktree it stands for.** The target
+  a prompt shows is what an "always" answer covers, so it is the root; the
+  call's own worktree is the first fact, as its path under the root, since a
+  prompt of a few hundred characters that gave the root twice would leave the
+  role and the model out. Its whole path is pinned: a session that moved to
+  another worktree would otherwise keep its target and run on an answer given
+  for the first. The fact goes by the path alone, for everything under the
+  root, a clone included: the target and the description are resolved apart,
+  and a git that failed for one of them would leave the root standing with no
+  worktree beside it. A leave's own `Worktree` fact gives way to this one, and
+  an enter's is the new worktree, so the one it leaves is `From`. A
+  description that fails whole leaves the root alone on the prompt and pins
+  nothing, as it does for any target: the approval is asked either way.
 - **A start's prompt shows what will run.** Its facts are the role, the
   agent, the policy, the model and whether the session is new; its text is
   the brief.
