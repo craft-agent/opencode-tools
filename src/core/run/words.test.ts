@@ -11,6 +11,7 @@ import { opencodeRunInterrupt } from "./interrupt.tool"
 import { startSetup } from "./start.testing"
 import { opencodeRunStart, opencodeRunStartWrite } from "./start.tool"
 import { opencodeRunSteer } from "./steer.tool"
+import { linkedWorktrees, widenedContext } from "./target.testing"
 import { RUN_TRANSLATIONS } from "./words"
 
 afterEach(cleanup)
@@ -35,6 +36,13 @@ async function descriptions(): Promise<(CallDescription | undefined)[]> {
     await wholeCallDescription(opencodeRunStart, { ...unnamed, session: "ses_mine", fork: true }, start.ctx),
   ]
 
+  const { root, worktrees } = await linkedWorktrees()
+  const widened = await wholeCallDescription(
+    opencodeRunStart,
+    { ...unnamed, directory: worktrees[0]! },
+    widenedContext(start.ctx, root),
+  )
+
   const steering = liveRun()
   const steer = await wholeCallDescription(
     opencodeRunSteer,
@@ -51,7 +59,7 @@ async function descriptions(): Promise<(CallDescription | undefined)[]> {
   await seedSource(forking)
   const fork = await wholeCallDescription(opencodeRunFork, { session: SOURCE }, forking.ctx)
 
-  return [...starts, steer, one, two, fork]
+  return [...starts, widened, steer, one, two, fork]
 }
 
 describe("RUN_TRANSLATIONS", () => {

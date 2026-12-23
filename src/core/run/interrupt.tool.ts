@@ -5,6 +5,7 @@ import { INTERRUPT_POLL_MS, INTERRUPT_SETTLE_MS, NOTHING_ROLLED_BACK, stopRun } 
 import { interruptInput, interruptOutput } from "./interrupt.schemas"
 import { ownedSession } from "./owned"
 import { lookAtRun, summarizeRun } from "./summary"
+import { sessionTargets, withWorktree } from "./target"
 
 const MS_PER_SECOND = 1000
 
@@ -42,8 +43,7 @@ export const opencodeRunInterrupt = defineTool({
   description: DESCRIPTION,
   toolset: "run",
   class: "overwrite",
-  targets: (args, ctx) =>
-    withService(ctx, async (service) => [(await ownedSession(service, args.session, ctx.caller)).session.directory]),
+  targets: (args, ctx) => withService(ctx, (service) => sessionTargets(service, args.session, ctx)),
   async gate(args, ctx) {
     await withService(ctx, async (service) => void (await ownedSession(service, args.session, ctx.caller)))
   },
@@ -51,13 +51,14 @@ export const opencodeRunInterrupt = defineTool({
     withService(ctx, async (service) => {
       const { session, binding } = await ownedSession(service, args.session, ctx.caller)
       const { state, members } = await lookAtRun(service, session, ctx)
-      return {
+      const description = {
         facts: [
           { label: "Role", value: binding.role },
           { label: "State", value: state.state },
           activeFact(members.length),
         ],
       }
+      return withWorktree(description, session.directory, ctx)
     }),
   input: interruptInput,
   output: interruptOutput,

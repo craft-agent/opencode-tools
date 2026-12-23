@@ -24,6 +24,7 @@ export const RUN_TRANSLATIONS: Translations = {
     State: "状態",
     Active: "実行中",
     Title: "タイトル",
+    Worktree: "ワークツリー",
     Brief: "ブリーフ",
     Message: "メッセージ",
     "{sessions} session": "{sessions} セッション",

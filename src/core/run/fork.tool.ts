@@ -4,6 +4,7 @@ import { defineTool, type CallFact } from "../tool"
 import { forkRun, requireIdle, titleLine } from "./fork"
 import { forkInput, forkOutput } from "./fork.schemas"
 import { ownedSession } from "./owned"
+import { sessionTargets, withWorktree } from "./target"
 
 const DESCRIPTION =
   "Fork an OpenCode run: copy its session, with its whole history, into a new session that a later start can continue. " +
@@ -27,8 +28,7 @@ export const opencodeRunFork = defineTool({
   description: DESCRIPTION,
   toolset: "run",
   class: "add",
-  targets: (args, ctx) =>
-    withService(ctx, async (service) => [(await ownedSession(service, args.session, ctx.caller)).session.directory]),
+  targets: (args, ctx) => withService(ctx, (service) => sessionTargets(service, args.session, ctx)),
   async gate(args, ctx) {
     await withService(ctx, async (service) => void (await requireIdle(service, args.session, ctx)))
   },
@@ -38,7 +38,7 @@ export const opencodeRunFork = defineTool({
       const facts: CallFact[] = [{ label: "Role", value: binding.role }]
       const title = titleLine(session.title)
       if (title !== "") facts.push({ label: "Title", value: title })
-      return { facts }
+      return withWorktree({ facts }, session.directory, ctx)
     }),
   input: forkInput,
   output: forkOutput,
