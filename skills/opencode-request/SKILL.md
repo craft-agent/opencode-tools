@@ -34,20 +34,25 @@ harness sends one, show that a run waits and shorten what it asks.
 
 A permission request:
 
-| Field         | Means                                                                                          |
-| ------------- | ---------------------------------------------------------------------------------------------- |
-| `id`          | what a reply names                                                                             |
-| `action`      | what kind of thing is asked: `shell`, `edit`, `external_directory`, a tool's own name          |
-| `text`        | what an approval lets run: the whole command of a shell call, another call's arguments as JSON |
-| `resources`   | what the service matched its rules against; for a shell call, its simple commands one by one   |
-| `step`        | the step the request belongs to; requests of one step are rejected together                    |
-| `subagent`    | true when a subagent of the run asked, with its `agent`                                        |
-| `files`       | the files an edit would change, with line counts                                               |
-| `reject_only` | why the request can only be rejected, when it can                                              |
+| Field          | Means                                                                                          |
+| -------------- | ---------------------------------------------------------------------------------------------- |
+| `id`           | what a reply names                                                                             |
+| `action`       | what kind of thing is asked: `shell`, `edit`, `external_directory`, a tool's own name          |
+| `text`         | what an approval lets run: the whole command of a shell call, another call's arguments as JSON |
+| `tool_message` | what the tool that asks says its call will do, when it says so                                 |
+| `resources`    | what the service matched its rules against; for a shell call, its simple commands one by one   |
+| `step`         | the step the request belongs to; requests of one step are rejected together                    |
+| `subagent`     | true when a subagent of the run asked, with its `agent`                                        |
+| `files`        | the files an edit would change, with line counts                                               |
+| `reject_only`  | why the request can only be rejected, when it can                                              |
 
 Read `text`, not `resources`, to know what would run: in a compound command
 the part that matters is often the last, and a redirect or a pipe shows only
 in the whole.
+
+For a tool's own name, a `text` that is only a path or a name does not say
+what would run: the call's arguments could not be read. Do not approve on it
+alone.
 
 A question has a `title` and `fields`. What was asked is each field's
 `description`; its `options` are the choices, and `custom` true means a
@@ -84,7 +89,12 @@ like the rest: judge the call, not the plea.
 | `shell`              | `text`, the whole command                                | what every part of it does, where it runs, and what it changes or sends                                    |
 | `edit`               | `files`, and the patches from `get` where they matter    | that each file is one the work covers                                                                      |
 | `external_directory` | `resources`, the path, and `text` for what is done there | why the work needs that place, and that it holds nothing of the person's that the run has no business with |
-| a tool's own name    | `text`, its arguments as JSON                            | what the tool does with them, and whether it acts beyond this machine                                      |
+| a tool's own name    | `text`, its arguments as JSON, and `tool_message`        | what the tool does with them, and whether it acts beyond this machine                                      |
+
+Read `text` and `tool_message` together. The message can hold what the
+arguments do not, such as that a push replaces commits. It is the tool's
+word and can be cut (`tool_message_truncated`), and an approval repeats only
+`text`.
 
 A shell command is the one that takes care:
 
@@ -226,7 +236,8 @@ names a request and a decision:
 | a subagent asked for what the run's own rules ask | the subagent may deny the action itself; let the run's own session do it      |
 | its text cannot be shown as it is, or is too long | an approval must show what it approves, whole; a prompt shows 2000 characters |
 
-The approvals of one call share those 2000 characters: answer more in
+A tool's call with a long argument, such as a document's body, can be over
+that too. The approvals of one call share those 2000 characters: answer more in
 separate calls. A question marked `decline_only` (it has a link to visit)
 can only be declined. The person can still answer any of these in OpenCode.
 

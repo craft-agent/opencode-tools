@@ -208,8 +208,13 @@ question. `opencode_request_read` reads what it is paused on by its `method`:
 A permission request comes with its `text`, what an approval lets run: the
 whole command of a shell call, or another call's arguments as JSON. The
 service's own request holds only the simple commands of a shell call, so the
-text is read from the tool call in the session's messages. A question comes
-with its fields: what was asked, the options and what each field takes.
+text is read from the tool call in the session's messages. Where the call's
+arguments cannot be read there, as when a plugin's tool asks without naming
+its call, the text is the object the request carries in `metadata.arguments`,
+as JSON, or its resources where it carries none. What a tool says of its call
+in `metadata.message` is given as `tool_message`, whether or not the call
+could be read; it can say what the arguments do not. A question comes with
+its fields: what was asked, the options and what each field takes.
 
 `opencode_request_reply` takes the run's `session` and one to ten `replies`,
 each a request and a decision:
@@ -229,10 +234,10 @@ each a request and a decision:
   The run reads it and goes on; without one OpenCode ends the turn.
 - **Some requests can only be rejected**: one whose action matches
   `never_approve`, one a subagent asked that the run's own rules ask about,
-  and one whose text an approval's prompt cannot show whole (over 2000
-  characters, or holding characters that hide or reorder text). A question
-  with a link to visit can only be declined. A person can still answer any
-  of them in OpenCode.
+  and one whose text an approval's prompt cannot show whole: over 2000
+  characters, as a tool's call with a long argument can be, or holding
+  characters that hide or reorder text. A question with a link to visit can
+  only be declined. A person can still answer any of them in OpenCode.
 - **Every reply of a call is checked before any is sent.** Approvals and
   answers are then sent before rejections, since OpenCode rejects every
   other pending request of a step along with one.
