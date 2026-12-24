@@ -32,17 +32,22 @@ Hermes asks you before each call that writes, with a card. The card of an
 answer to a run's requests shows, in this order, the run's directory and
 role, the whole command or arguments of each request it approves, what it
 rejects and answers, and what the tool that asked says of its call, such as
-that a push needs a force.
+that a push needs a force. Its first line quotes the start of what that tool
+says, when the answer approves one request, or gives the number of requests it
+approves. A shell command has no such message, so its card starts with
+`About to answer what a run asks`.
 
 - **In the desktop app a card scrolls**, so read to its end before you allow
   the call. Only a text over 2000 characters is cut, and the card says so.
 - **A push notification of Hermes Mobile shows only the first lines of a
-  card**, which can end before the command itself. Open the conversation and
-  read the card there; do not allow a call from the notification.
+  card**, which can end before the command itself. The first line can say what
+  is approved, but not all of it. Open the conversation and read the card
+  there; do not allow a call from the notification.
 - **A chat platform cuts a card from its end**: Discord after 300 characters,
-  Telegram and Slack after 500. A tool's message stands last, so it is often
-  what is missing there, and the agent is told to say in the conversation
-  what it adds.
+  Telegram and Slack after 500. A tool's message stands last, so all but its
+  first line is often missing there, and the agent is told to say in the
+  conversation what it adds. Where a long directory leaves no room for that
+  first line, the card starts with `About to answer what a run asks`.
 
 ## Notifications
 

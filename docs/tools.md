@@ -235,6 +235,10 @@ each a request and a decision:
   come first and stay whole; the message takes what is left of the prompt's
   2000 characters, and the prompt says when it was cut. An MCP client shows
   the call's arguments, so the message is not seen there.
+- **The prompt's first line says what is approved**, where one line can: the
+  first line of that message, quoted, when the call approves one request, and
+  the number of requests when it approves several. An approval without a
+  message, such as a shell command's, keeps the fixed line.
 - **A rejection always carries a reason**, and so does a declined question.
   The run reads it and goes on; without one OpenCode ends the turn.
 - **Some requests can only be rejected**: one whose action matches
