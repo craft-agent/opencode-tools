@@ -110,6 +110,11 @@ const requestOut = z.object({
   text: z.string().optional().describe("A permission request: what an approval lets run, which an approval repeats."),
   text_truncated: z.literal(true).optional().describe("True when `text` was cut."),
   message: z.string().optional().describe("A permission request: what the service says of it."),
+  tool_message: z
+    .string()
+    .optional()
+    .describe("A permission request: what the tool that asked says of its call, which an approval does not repeat."),
+  tool_message_truncated: z.literal(true).optional().describe("True when `tool_message` was cut."),
   files: z
     .array(fileOut)
     .optional()

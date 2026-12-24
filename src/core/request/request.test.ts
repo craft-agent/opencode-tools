@@ -3,9 +3,9 @@ import type { SessionMessageAssistant } from "@opencode/client"
 import { cleanup } from "../run/git.testing"
 import { afterSleeps, readRun } from "../run/read.testing"
 import { startSetup, startWrite } from "../run/start.testing"
-import { fakeEnd, fakeQuestions, fakeReply, fakeSession, fakeToolAsk } from "../service/testing"
+import { fakeAsk, fakeEnd, fakeQuestions, fakeReply, fakeSession, fakeToolAsk } from "../service/testing"
 import { readRequests } from "./read.testing"
-import { answer, askShell, reject, replyTo } from "./reply.testing"
+import { answer, approve, askShell, reject, replyTo } from "./reply.testing"
 
 afterEach(cleanup)
 
@@ -46,6 +46,31 @@ describe("a run from its request to its answer", () => {
     const fake = fakeSession(service, session)
     expect(fake.answers).toEqual([{ kind: "permission", id: asked.id, decision: "once" }])
     expect(fake.pending).toEqual([])
+  })
+
+  test("a request that names no call is read by what it carries, approved once, and the run goes on", async () => {
+    const { service, runtime, ctx, session } = await pausedRun()
+    const carried = { remote: "origin", branches: [{ branch: "topic", expect: "abc" }] }
+    const message = "About to push topic to origin\n\n--- Details ---\n\nPush: needs a force push"
+    const asked = fakeAsk(service, session, {
+      action: "demo_push",
+      resources: ["/work/acme"],
+      metadata: { arguments: carried, class: "administrative", message },
+    })
+    const text = JSON.stringify(carried)
+
+    const listed = await readRequests({ method: "list", session }, ctx)
+    expect(listed.requests).toMatchObject([{ kind: "permission", id: asked.id, text, tool_message: message }])
+
+    // The turn ends while the reply waits for the run's next state.
+    afterSleeps(runtime, (sleeps) => {
+      if (sleeps !== 1) return
+      fakeReply(service, session, "Done.")
+      fakeEnd(service, session, "succeeded")
+    })
+    const replied = await replyTo([approve(asked.id, text)], ctx, session)
+    expect(replied.replies).toMatchObject([{ request: asked.id, outcome: "sent" }])
+    expect(fakeSession(service, session).answers).toEqual([{ kind: "permission", id: asked.id, decision: "once" }])
   })
 
   test("a rejected request carries its reason to the run, and takes the other request of its step", async () => {

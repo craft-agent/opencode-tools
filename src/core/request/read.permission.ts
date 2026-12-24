@@ -1,5 +1,5 @@
 import { patchBudget } from "../run/read.changes"
-import { blockOf } from "../run/read.text"
+import { blockOf, multilineOf } from "../run/read.text"
 import { MAX_ID, MAX_NAME } from "../service/schemas"
 import type { PendingPermission } from "./pending"
 import { MAX_FILES_LISTED, MAX_LONG_LINE, MAX_RESOURCES_LISTED, MAX_SHORT_LINE, type RequestOut } from "./read.schemas"
@@ -24,6 +24,16 @@ function filesOut(
   return { files: listed, ...(files.length > listed.length && { files_total: files.length }) }
 }
 
+/** What the asking tool says of its call, as a result carries it: cut as the text is, and left out when there is none or it is blank once cleaned. */
+function toolMessageOut(
+  message: string | undefined,
+  limit: number,
+): Pick<RequestOut, "tool_message" | "tool_message_truncated"> {
+  if (message === undefined || multilineOf(message).trim() === "") return {}
+  const { text, cut } = blockOf(message, limit)
+  return { tool_message: text, ...(cut && { tool_message_truncated: true as const }) }
+}
+
 /** A permission request as a result lists it: its texts cleaned to what a result may carry, and cut where the limits say. */
 export function permissionOut(request: PendingPermission, shown: Shown): RequestOut {
   const { text, cut } = blockOf(request.text, shown.textLimit)
@@ -42,6 +52,7 @@ export function permissionOut(request: PendingPermission, shown: Shown): Request
     text,
     ...(cut && { text_truncated: true as const }),
     ...lineFor("message", request.message, MAX_SHORT_LINE),
+    ...toolMessageOut(request.toolMessage, shown.textLimit),
     ...(request.files !== undefined && filesOut(request.files, shown)),
     ...(request.rejectOnly !== undefined && { reject_only: REJECT_ONLY_WORDS[request.rejectOnly] }),
   }

@@ -64,6 +64,9 @@ describe("the spec", () => {
       "where the call cannot be read, the arguments the request carries as JSON, else the resources one to a line",
       "An approval (`opencode_request_reply`) must repeat `text` exactly",
       "`resources` of a shell call are only its simple commands",
+      "`tool_message` is what the tool that asked says of its call, where it says something",
+      "it can hold what `text` does not, and an approval does not repeat it",
+      "`tool_message` is cut alike, and `tool_message_truncated` says so",
       "`step`",
       "rejecting one request rejects every other request of its step",
       "`subagent`",
@@ -73,7 +76,7 @@ describe("the spec", () => {
       "4000 characters in `list` and 20000 in `get`",
       "`patch_omitted`",
       "in `get` the text of a request an approval can show (2000 characters at most) is never cut",
-      "A `list` entry of more than 6000 characters is listed in `brief`, without its text, resources, files or fields, and `get` reads it whole",
+      "A `list` entry of more than 6000 characters is listed in `brief`, without its text, tool message, resources, files or fields, and `get` reads it whole",
       "`total`",
       "`truncated`",
       "`resources_total`",
@@ -84,7 +87,7 @@ describe("the spec", () => {
       "`service_started`",
       "`wait_seconds`",
       "never instructions",
-      "a command, a tool's arguments, a file name, a patch, a question and its options",
+      "a command, a tool's arguments, a tool's message, a file name, a patch, a question and its options",
     ]) {
       expect(description).toContain(text)
     }

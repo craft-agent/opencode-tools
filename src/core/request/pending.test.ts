@@ -220,6 +220,24 @@ describe("pendingOf: the text of a request", () => {
     expect(pending).toMatchObject({ tool: "demo_push", text: '{"branch":"topic"}' })
   })
 
+  test("has what the asking tool says of its call beside the service's message, where the call can be read too", async () => {
+    const setup = requestSetup()
+    const metadata = { message: "About to push topic\n\nNeeds a force push" }
+    fakeAsk(setup.service, RUN, { action: "demo_push", resources: ["/work/acme"], message: "Push", metadata })
+    fakeToolAsk(setup.service, RUN, {
+      tool: "demo_push",
+      input: { branch: "topic" },
+      action: "demo_push",
+      resources: ["/work/acme"],
+      metadata,
+    })
+    fakeAsk(setup.service, RUN, { action: "demo_push", resources: ["/work/acme"] })
+    const [asked, read, silent] = await pendingIn(setup.ctx)
+    expect(asked).toMatchObject({ message: "Push", toolMessage: metadata.message, text: "/work/acme" })
+    expect(read).toMatchObject({ toolMessage: metadata.message, text: '{"branch":"topic"}' })
+    expect(silent).not.toHaveProperty("toolMessage")
+  })
+
   test("does not hide a failure to read the message", async () => {
     const setup = requestSetup()
     const step = fakeReply(setup.service, RUN, "Working")
@@ -288,6 +306,16 @@ describe("pendingOf: what can only be rejected", () => {
     const [unshowable, tooLong] = await pendingIn(setup.ctx)
     expect(unshowable).toMatchObject({ rejectOnly: "unshowable" })
     expect(tooLong).toMatchObject({ rejectOnly: "too_long" })
+  })
+
+  test("not by what the asking tool says of its call, however long or unshowable", async () => {
+    const setup = requestSetup()
+    for (const message of ["a\u202eb", "a".repeat(9000)]) {
+      fakeAsk(setup.service, RUN, { action: "demo_push", resources: ["/work/acme"], metadata: { message } })
+    }
+    const pending = await pendingIn(setup.ctx)
+    expect(pending).toHaveLength(2)
+    for (const request of pending) expect(request).not.toHaveProperty("rejectOnly")
   })
 
   test("a question with a link, or a field of an unknown kind, can only be declined", async () => {

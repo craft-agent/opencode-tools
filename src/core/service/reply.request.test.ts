@@ -1,7 +1,14 @@
 import { describe, expect, test } from "bun:test"
 import { ToolError } from "../errors"
 import { UNREADABLE_REPLY } from "./errors"
-import { carriedArgumentsOf, changedFilesOf, formDetailsOf, permissionRequestsOf, toolCallOf } from "./reply.request"
+import {
+  carriedArgumentsOf,
+  carriedMessageOf,
+  changedFilesOf,
+  formDetailsOf,
+  permissionRequestsOf,
+  toolCallOf,
+} from "./reply.request"
 
 function unreadable(read: () => unknown): void {
   const error = (() => {
@@ -236,6 +243,21 @@ describe("changedFilesOf", () => {
     expect(changedFilesOf({ files: "a.ts" })).toBeUndefined()
     expect(changedFilesOf({ files: [file, { ...file, status: "renamed" }] })).toBeUndefined()
     expect(changedFilesOf({ files: [file, { file: "b.ts" }] })).toBeUndefined()
+  })
+})
+
+describe("carriedMessageOf", () => {
+  test("reads the text of metadata.message as it came, line breaks and all", () => {
+    const message = "  About to push topic\n\n--- Details ---\n\nPush: needs a force push\n"
+    expect(carriedMessageOf({ message })).toBe(message)
+  })
+
+  test("is undefined without metadata or a message, and for a message that is blank or no text", () => {
+    expect(carriedMessageOf(undefined)).toBeUndefined()
+    expect(carriedMessageOf({})).toBeUndefined()
+    for (const message of ["", " \n\t ", 4, ["Push"], null]) {
+      expect(carriedMessageOf({ message })).toBeUndefined()
+    }
   })
 })
 

@@ -184,3 +184,9 @@ export function carriedArgumentsOf(metadata: Record<string, unknown> | undefined
   const carried = metadata?.arguments
   return isRecord(carried) ? carried : undefined
 }
+
+/** What the asking tool says of its own call: a request's `metadata.message`, as it came, when it is a text that is not blank; else `undefined`. */
+export function carriedMessageOf(metadata: Record<string, unknown> | undefined): string | undefined {
+  const message = metadata?.message
+  return typeof message === "string" && message.trim() !== "" ? message : undefined
+}

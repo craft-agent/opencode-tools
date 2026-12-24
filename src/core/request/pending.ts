@@ -5,6 +5,7 @@ import type { ServiceConnection } from "../service/connect"
 import type { SessionEntry } from "../service/reply"
 import {
   carriedArgumentsOf,
+  carriedMessageOf,
   changedFilesOf,
   formDetailsOf,
   permissionRequestsOf,
@@ -39,6 +40,8 @@ export type PendingPermission = {
   /** What an approval lets run, raw: neither cut nor cleaned. */
   text: string
   message?: string
+  /** What the asking tool says of its call, raw. */
+  toolMessage?: string
   files?: ChangedFile[]
   rejectOnly?: RejectOnly
 }
@@ -122,6 +125,7 @@ function permissionOf(
     ...(carried && { carried }),
   })
   const files = changedFilesOf(request.metadata)
+  const toolMessage = carriedMessageOf(request.metadata)
   const rejectOnly = rejectOnlyOf(
     { action: request.action, resources: request.resources, text, subagent: asked.subagent },
     context,
@@ -138,6 +142,7 @@ function permissionOf(
     ...(call !== undefined && { tool: call.tool }),
     text,
     ...(request.message !== undefined && { message: request.message }),
+    ...(toolMessage !== undefined && { toolMessage }),
     ...(files !== undefined && { files }),
     ...(rejectOnly !== undefined && { rejectOnly }),
   }

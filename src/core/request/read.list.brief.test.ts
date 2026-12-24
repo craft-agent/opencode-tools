@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test"
 import { fakeAsk, fakeChild, fakeQuestion, fakeToolAsk } from "../service/testing"
-import { MAX_ENTRY_CHARS, MAX_LONG_LINE, MAX_RESOURCES_LISTED } from "./read.schemas"
+import { MAX_ENTRY_CHARS, MAX_LISTED_TEXT, MAX_LONG_LINE, MAX_RESOURCES_LISTED } from "./read.schemas"
 import { getRequest, listRequests, listed } from "./read.testing"
 import { RUN, requestSetup } from "./request.testing"
 import { MAX_APPROVAL_TEXT } from "./text"
@@ -117,6 +117,25 @@ describe("list: an entry that takes too much", () => {
     expect(request.resources).toHaveLength(MAX_RESOURCES_LISTED)
     expect(request.text).toStartWith("echo 0 r")
     expect(JSON.stringify(request).length).toBeGreaterThan(MAX_ENTRY_CHARS)
+  })
+
+  test("is listed in brief without a tool message that makes it too large, which get reads whole", async () => {
+    const { service, ctx } = requestSetup()
+    const command = "a".repeat(MAX_APPROVAL_TEXT)
+    const message = "m".repeat(MAX_LISTED_TEXT)
+    const asked = fakeToolAsk(service, RUN, {
+      tool: "shell",
+      input: { command },
+      action: "shell",
+      resources: ["a"],
+      metadata: { message },
+    })
+    const [entry] = await listed(ctx)
+    expect(entry!.brief).toBe(true)
+    expect(entry).not.toHaveProperty("tool_message")
+    const request = await getRequest(ctx, asked.id)
+    expect(request).toMatchObject({ text: command, tool_message: message })
+    expect(request).not.toHaveProperty("tool_message_truncated")
   })
 
   test("leaves the entries under the limit whole, beside a brief one", async () => {
