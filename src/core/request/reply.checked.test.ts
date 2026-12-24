@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test"
 import { failure } from "../service/read.testing"
 import { SESSION_NOT_FOUND } from "../service/errors"
-import { fakeQuestion, fakeSession } from "../service/testing"
+import { fakeAsk, fakeQuestion, fakeSession } from "../service/testing"
 import type { ReplyInput } from "./reply.schemas"
 import { planReplies } from "./reply.plan"
 import { approve, askShell, permissionPending, reject, replySetup, replyTo, writesOf } from "./reply.testing"
@@ -87,6 +87,43 @@ describe("a call with one reply that cannot pass", () => {
       `The answer to question "${form.id}" does not fit its fields: field "branch" takes a text`,
     )
     expect(writesOf(service)).toEqual([])
+  })
+})
+
+describe("an approval of a request whose call cannot be read", () => {
+  const CARRIED = { branch: "topic" }
+  const paused = (carried: Record<string, string> = CARRIED) => {
+    const setup = replySetup()
+    const asked = fakeAsk(setup.service, RUN, {
+      action: "demo_push",
+      resources: ["/work/acme"],
+      metadata: { arguments: carried },
+    })
+    return { ...setup, asked }
+  }
+
+  test("is sent when it repeats the arguments the request carries, as JSON", async () => {
+    const { service, ctx, asked } = paused()
+    await replyTo([approve(asked.id, JSON.stringify(CARRIED))], ctx)
+    expect(writesOf(service)).toHaveLength(1)
+    expect(fakeSession(service, RUN).pending).toEqual([])
+  })
+
+  test("is refused, and sends nothing, when it gives the resources instead", async () => {
+    const { service, ctx, asked } = paused()
+    const error = await failure(replyTo([approve(asked.id, "/work/acme")], ctx))
+    expect(error.details).toMatchObject({ reason: "text_mismatch" })
+    expect(writesOf(service)).toEqual([])
+    expect(fakeSession(service, RUN).pending).toHaveLength(1)
+  })
+
+  test("is refused, and sends nothing, when the arguments are over what an approval shows, though it repeats them", async () => {
+    const long = { note: "a".repeat(MAX_APPROVAL_TEXT) }
+    const { service, ctx, asked } = paused(long)
+    const error = await failure(replyTo([approve(asked.id, JSON.stringify(long))], ctx))
+    expect(error.details).toMatchObject({ reason: "reject_only" })
+    expect(writesOf(service)).toEqual([])
+    expect(fakeSession(service, RUN).pending).toHaveLength(1)
   })
 })
 

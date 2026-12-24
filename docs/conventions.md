@@ -1288,9 +1288,22 @@ ruleset. Every agent's rules start by allowing everything.
   commands, cut out of the command. The call itself is in the messages of
   the session that asked, under the message and the call id the request
   names. So a request's `text` is read from there: the whole command of a
-  shell call, and any other call's arguments as JSON. A request that names
-  no call, or whose call cannot be read, has its resources as its text, one
-  to a line.
+  shell call, and any other call's arguments as JSON.
+- **A request whose call cannot be read is taken at what it carries.** A
+  plugin's tool asks for itself, and its request names no call unless the
+  plugin says which. Its resources can be one path, which says nothing of
+  what the call does. Where such a request's `metadata.arguments` is an
+  object, that is its text, as JSON, so an approval repeats the arguments it
+  lets run. Without one the text is the resources, one to a line. A call that
+  can be read comes first: the service recorded it, and what a request
+  carries is the asking tool's word.
+- **What a tool says of its own call is shown beside the text, never in its
+  place.** A request's `metadata.message` is given as `tool_message`, with
+  its line breaks and under the limits of the text. It can hold what the
+  arguments do not, such as that a push replaces commits, so it is given
+  whether or not the call could be read. It is kept apart from `message`,
+  which is the service's. An approval does not repeat it: it describes the
+  call and is not what runs.
 - **An approval repeats the request's text**, as the read gave it, and one
   that differs sends nothing. An MCP client shows a call's arguments and no
   description, so a reply that named a request by its id alone would be

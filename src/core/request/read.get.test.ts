@@ -5,6 +5,7 @@ import { SESSION_NOT_FOUND } from "../service/errors"
 import { failure } from "../service/read.testing"
 import { fakeAsk, fakeChild, fakeQuestions, fakeSession, fakeToolAsk } from "../service/testing"
 import { REQUEST_NOT_PENDING } from "./pending"
+import { MAX_LISTED_TEXT } from "./read.schemas"
 import { getRequest, listed, readRequests } from "./read.testing"
 import { RUN, requestSetup } from "./request.testing"
 
@@ -82,6 +83,29 @@ describe("get: one request", () => {
     const read = await getRequest(ctx, whole.id)
     expect(read.text).toHaveLength(5000)
     expect(read).not.toHaveProperty("text_truncated")
+  })
+
+  test("keeps the line breaks of a tool message, and leaves out one with nothing to show", async () => {
+    const { service, ctx } = requestSetup()
+    const ask = { action: "demo_push", resources: ["a"] }
+    const asked = fakeAsk(service, RUN, { ...ask, metadata: { message: "Push\r\n\n\ttopic\u202enow" } })
+    const hidden = fakeAsk(service, RUN, { ...ask, metadata: { message: "\u202e\u202e" } })
+    expect((await getRequest(ctx, asked.id)).tool_message).toBe("Push\n\n\ttopic now")
+    const read = await getRequest(ctx, hidden.id)
+    expect(read).not.toHaveProperty("tool_message")
+    expect(read).not.toHaveProperty("tool_message_truncated")
+  })
+
+  test("cuts a tool message as the text is cut: at MAX_LISTED_TEXT in list, at MAX_RESULT in get", async () => {
+    const { service, ctx } = requestSetup()
+    const metadata = { message: "m".repeat(MAX_RESULT + 50) }
+    const asked = fakeAsk(service, RUN, { action: "demo_push", resources: ["a"], metadata })
+    const request = await getRequest(ctx, asked.id)
+    expect(request.tool_message).toHaveLength(MAX_RESULT)
+    expect(request.tool_message_truncated).toBe(true)
+    const [entry] = await listed(ctx)
+    expect(entry!.tool_message).toHaveLength(MAX_LISTED_TEXT)
+    expect(entry!.tool_message_truncated).toBe(true)
   })
 
   test("is a question with its fields", async () => {

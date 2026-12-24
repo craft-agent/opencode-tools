@@ -1,4 +1,5 @@
 import { z } from "zod"
+import { isRecord } from "../describe"
 import { read } from "./reply"
 import { diffEntry, type DiffEntry } from "./reply.run"
 
@@ -171,4 +172,21 @@ export function changedFilesOf(metadata: Record<string, unknown> | undefined): C
     deletions,
     patch,
   }))
+}
+
+/**
+ * What a request's `metadata` carries of the call that asked: its
+ * `arguments`, when they are a plain object; else `undefined`. The object is
+ * given as it came, since a parsed copy lacks a key named `__proto__`, which
+ * an approval would then not show.
+ */
+export function carriedArgumentsOf(metadata: Record<string, unknown> | undefined): Record<string, unknown> | undefined {
+  const carried = metadata?.arguments
+  return isRecord(carried) ? carried : undefined
+}
+
+/** What the asking tool says of its own call: a request's `metadata.message`, as it came, when it is a text that is not blank; else `undefined`. */
+export function carriedMessageOf(metadata: Record<string, unknown> | undefined): string | undefined {
+  const message = metadata?.message
+  return typeof message === "string" && message.trim() !== "" ? message : undefined
 }
