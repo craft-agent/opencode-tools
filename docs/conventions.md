@@ -843,14 +843,27 @@ The settings, messages, README, skills and code use one vocabulary:
   translation is the English, is over the limit of its place or holds other
   placeholders. A word several domains write (`Role`) has one translation,
   which a test over the joined table holds. A prompt's text stays whole and
-  as written, the lines of an answer's rejections and answers included: the
-  text is the call's data. The grant tools are not this package's own
-  but the same in every package built on this contract: their words have no
-  table here and read English.
+  as written, the lines of an answer's rejections and answers and the line
+  over a tool's message included: the text is the call's data. The grant
+  tools are not this package's own but the same in every package built on
+  this contract: their words have no table here and read English.
 - **An answer's prompt shows what it approves.** Its text is the whole command
   or tool call of each request, never a first line: in a compound command the
   part that needs approval is often the last. Its facts count the approvals,
   the rejections and the answers of the call.
+- **An answer's prompt ends with what the approved tools say of their calls.**
+  The agent reads it as `tool_message`; without it here, whether the person
+  learns that a push replaces commits depends on the agent saying so. Each
+  message stands under a line that names the action it belongs to
+  (`demo_push says:`), in the order of the approvals, and its lines are
+  indented, so that a heading inside it is not taken for the prompt's own. It
+  comes after the approvals' texts, the rejections and the answers, since it
+  is the asking tool's word and not what runs. So it takes what they leave of
+  the 2000 characters, a cut drops its end and is counted like any other, and
+  it never makes a request one that can only be rejected. Approvals that fill
+  the 2000 to the last are shown without it, since a cut would take their own
+  end. The pin holds it with the rest of the text, so a message that changed
+  after the prompt makes the call `stale`.
 - **A grant can bound a reply by the number of its approvals.** None lets a
   call reject, answer and decline only. The actions a call approves are not a
   bound: a call that approves nothing has none to measure, and a set of
@@ -1303,7 +1316,8 @@ ruleset. Every agent's rules start by allowing everything.
   arguments do not, such as that a push replaces commits, so it is given
   whether or not the call could be read. It is kept apart from `message`,
   which is the service's. An approval does not repeat it: it describes the
-  call and is not what runs.
+  call and is not what runs. The prompt of the approval shows it, after the
+  texts; an MCP client, which shows a call's arguments alone, does not.
 - **An approval repeats the request's text**, as the read gave it, and one
   that differs sends nothing. An MCP client shows a call's arguments and no
   description, so a reply that named a request by its id alone would be
