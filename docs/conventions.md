@@ -864,6 +864,16 @@ The settings, messages, README, skills and code use one vocabulary:
   the 2000 to the last are shown without it, since a cut would take their own
   end. The pin holds it with the rest of the text, so a message that changed
   after the prompt makes the call `stale`.
+- **An answer's headline says what it approves.** Some places show only the
+  start of a prompt, such as a push notification, and an approval can be given
+  from there. So a call that approves one request whose tool says something of
+  its call takes the first line of that message as the headline's value
+  (`About to approve "About to push \"topic\""`), whatever else the call
+  rejects or answers: those are counted in the facts. It is quoted like any
+  value, since it is the asking tool's word. Several approvals do not fit one
+  line, so the headline gives their number. One approval without a message
+  keeps the intent: the start of a command would stand there as if it were the
+  whole, and hide the part that matters. So does a call that approves nothing.
 - **A grant can bound a reply by the number of its approvals.** None lets a
   call reject, answer and decline only. The actions a call approves are not a
   bound: a call that approves nothing has none to measure, and a set of

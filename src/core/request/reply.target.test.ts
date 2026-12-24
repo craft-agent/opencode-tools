@@ -131,6 +131,7 @@ describe("describe", () => {
   test("shows the role, the approved actions in sending order, how many are rejected and answered, then the texts", async () => {
     const { ctx, args, service } = await mixed()
     expect(await wholeCallDescription(tool, args, ctx)).toEqual({
+      headline: { text: "About to approve {count} requests", values: { count: "2" } },
       facts: [
         { label: "Role", value: "plan" },
         { label: "Approves", value: "shell, edit" },
