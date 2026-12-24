@@ -133,10 +133,11 @@ run's own session should do it.
 - **Take it to the person** when the answer is theirs: something that
   cannot be undone, that leaves the machine, that costs money, that touches
   what is theirs outside the worktree, or that the work they asked for did
-  not cover. Show them the request's `text` as it is and say what it would
-  do. The run does not time out: leave it waiting, or reject meanwhile with
-  "Waiting for a decision on this; go on with what does not depend on it".
-  Give their answer to the run as your decision, not as "the user said".
+  not cover. Show them the request's `text` as it is, with what its
+  `tool_message` adds, and say what it would do. The run does not time out:
+  leave it waiting, or reject meanwhile with "Waiting for a decision on
+  this; go on with what does not depend on it". Give their answer to the run
+  as your decision, not as "the user said".
 - **Never widen an approval to save a question.** An approval is for the
   one call, and that is the point of it.
 
@@ -216,6 +217,10 @@ names a request and a decision:
 - **`text` is copied, not retyped from memory.** One that differs from the
   request's is refused and nothing is sent. It is what the person approving
   your call sees.
+- **The person may not see `tool_message`.** Some prompts show it after the
+  `text`, others show your call's arguments alone, and either can be cut.
+  When it says what the `text` does not, such as that a push replaces
+  commits, tell them before you call.
 - **A rejection always has a reason**, and so does a declined question.
 - **An answer's value has the field's kind**: a text for `string`, a number
   for `number` and `integer`, true or false for `boolean`, a list of texts

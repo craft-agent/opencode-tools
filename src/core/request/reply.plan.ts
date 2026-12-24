@@ -96,7 +96,7 @@ function planned(reply: ReplyInput, request: Pending): PlannedReply {
 }
 
 /** The code points the approvals of a plan show together in a prompt: their texts, with a blank line between two. */
-function approvalLength(plan: Plan): number {
+export function approvalLength(plan: Plan): number {
   const texts = plan.flatMap((reply) => (reply.decision === "once" ? [reply.pending.text] : []))
   return texts.reduce((total, text) => total + [...text].length, 0) + Math.max(0, texts.length - 1) * TEXT_GAP
 }

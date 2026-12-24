@@ -26,6 +26,24 @@ The plugin reads four Hermes modules outside the plugin context it is handed:
 the Node finder, the agent's working directory, its display language, and the
 session context, which is where a tool call's conversation is.
 
+## Approval cards
+
+Hermes asks you before each call that writes, with a card. The card of an
+answer to a run's requests shows, in this order, the run's directory and
+role, the whole command or arguments of each request it approves, what it
+rejects and answers, and what the tool that asked says of its call, such as
+that a push needs a force.
+
+- **In the desktop app a card scrolls**, so read to its end before you allow
+  the call. Only a text over 2000 characters is cut, and the card says so.
+- **A push notification of Hermes Mobile shows only the first lines of a
+  card**, which can end before the command itself. Open the conversation and
+  read the card there; do not allow a call from the notification.
+- **A chat platform cuts a card from its end**: Discord after 300 characters,
+  Telegram and Slack after 500. A tool's message stands last, so it is often
+  what is missing there, and the agent is told to say in the conversation
+  what it adds.
+
 ## Notifications
 
 A conversation in a chat, or one that began in Hermes' desktop app, Webapp or

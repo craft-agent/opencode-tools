@@ -230,6 +230,11 @@ each a request and a decision:
 - **An approval repeats the request's text**, and one that differs sends
   nothing. A harness that shows a call's arguments then shows what is
   approved, and no request is approved by its id alone.
+- **The prompt of an approval ends with what the tool says of its call**, its
+  `tool_message`, under a line that names the action. The approvals' texts
+  come first and stay whole; the message takes what is left of the prompt's
+  2000 characters, and the prompt says when it was cut. An MCP client shows
+  the call's arguments, so the message is not seen there.
 - **A rejection always carries a reason**, and so does a declined question.
   The run reads it and goes on; without one OpenCode ends the turn.
 - **Some requests can only be rejected**: one whose action matches
