@@ -182,6 +182,44 @@ describe("pendingOf: the text of a request", () => {
     expect(pending[1]).not.toHaveProperty("step")
   })
 
+  test("is the arguments the request carries, as JSON, where no call can be read", async () => {
+    const setup = requestSetup()
+    const metadata = { arguments: { branch: "topic", force: true }, message: "Replaces commits." }
+    const ask = { action: "demo_push", resources: ["/work/acme"], metadata }
+    fakeAsk(setup.service, RUN, ask)
+    fakeAsk(setup.service, RUN, { ...ask, source: { type: "tool", messageID: "msg_gone", id: "call_gone" } })
+    const pending = await pendingIn(setup.ctx)
+    expect(pending).toHaveLength(2)
+    for (const request of pending) {
+      expect(request).toMatchObject({ text: '{"branch":"topic","force":true}', resources: ["/work/acme"] })
+    }
+  })
+
+  test("is the resources where the carried arguments are no plain object", async () => {
+    const setup = requestSetup()
+    for (const value of [["topic"], "topic"]) {
+      fakeAsk(setup.service, RUN, { action: "demo_push", resources: ["/work/acme"], metadata: { arguments: value } })
+    }
+    const pending = await pendingIn(setup.ctx)
+    expect(pending.map((request) => request.kind === "permission" && request.text)).toEqual([
+      "/work/acme",
+      "/work/acme",
+    ])
+  })
+
+  test("keeps the arguments of a call that can be read over what the request carries", async () => {
+    const setup = requestSetup()
+    fakeToolAsk(setup.service, RUN, {
+      tool: "demo_push",
+      input: { branch: "topic" },
+      action: "demo_push",
+      resources: ["/work/acme"],
+      metadata: { arguments: { branch: "other" } },
+    })
+    const [pending] = await pendingIn(setup.ctx)
+    expect(pending).toMatchObject({ tool: "demo_push", text: '{"branch":"topic"}' })
+  })
+
   test("does not hide a failure to read the message", async () => {
     const setup = requestSetup()
     const step = fakeReply(setup.service, RUN, "Working")
@@ -237,6 +275,16 @@ describe("pendingOf: what can only be rejected", () => {
       action: "shell",
       resources: ["echo"],
     })
+    const [unshowable, tooLong] = await pendingIn(setup.ctx)
+    expect(unshowable).toMatchObject({ rejectOnly: "unshowable" })
+    expect(tooLong).toMatchObject({ rejectOnly: "too_long" })
+  })
+
+  test("unshowable and too_long: by the arguments the request carries, where no call can be read", async () => {
+    const setup = requestSetup()
+    for (const note of ["a\u202eb", "a".repeat(2000)]) {
+      fakeAsk(setup.service, RUN, { action: "demo_push", resources: ["/work/acme"], metadata: { arguments: { note } } })
+    }
     const [unshowable, tooLong] = await pendingIn(setup.ctx)
     expect(unshowable).toMatchObject({ rejectOnly: "unshowable" })
     expect(tooLong).toMatchObject({ rejectOnly: "too_long" })

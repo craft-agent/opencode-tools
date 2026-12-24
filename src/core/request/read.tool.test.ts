@@ -61,7 +61,7 @@ describe("the spec", () => {
       "`text` is what an approval lets run",
       "the whole command of a shell call",
       "another call's arguments as JSON",
-      "the resources one to a line",
+      "where the call cannot be read, the arguments the request carries as JSON, else the resources one to a line",
       "An approval (`opencode_request_reply`) must repeat `text` exactly",
       "`resources` of a shell call are only its simple commands",
       "`step`",

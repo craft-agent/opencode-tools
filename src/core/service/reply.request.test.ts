@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test"
 import { ToolError } from "../errors"
 import { UNREADABLE_REPLY } from "./errors"
-import { changedFilesOf, formDetailsOf, permissionRequestsOf, toolCallOf } from "./reply.request"
+import { carriedArgumentsOf, changedFilesOf, formDetailsOf, permissionRequestsOf, toolCallOf } from "./reply.request"
 
 function unreadable(read: () => unknown): void {
   const error = (() => {
@@ -236,5 +236,28 @@ describe("changedFilesOf", () => {
     expect(changedFilesOf({ files: "a.ts" })).toBeUndefined()
     expect(changedFilesOf({ files: [file, { ...file, status: "renamed" }] })).toBeUndefined()
     expect(changedFilesOf({ files: [file, { file: "b.ts" }] })).toBeUndefined()
+  })
+})
+
+describe("carriedArgumentsOf", () => {
+  test("reads the object of metadata.arguments as it is, an empty one too", () => {
+    const carried = { branch: "topic", options: { force: true, refs: ["a", "b"] }, note: null }
+    expect(carriedArgumentsOf({ arguments: carried, message: "Push" })).toEqual(carried)
+    expect(carriedArgumentsOf({ arguments: {} })).toEqual({})
+  })
+
+  test("keeps every key of a reply, one named `__proto__` too", () => {
+    const json = '{"branch":"topic","__proto__":{"force":true}}'
+    const row = { id: "p", action: "demo_push", resources: [], metadata: { arguments: JSON.parse(json) } }
+    const [request] = permissionRequestsOf([row])
+    expect(JSON.stringify(carriedArgumentsOf(request!.metadata))).toBe(json)
+  })
+
+  test("is undefined without metadata or arguments, and for arguments that are no plain object", () => {
+    expect(carriedArgumentsOf(undefined)).toBeUndefined()
+    expect(carriedArgumentsOf({})).toBeUndefined()
+    for (const value of [null, [], [{ branch: "topic" }], "topic", 4]) {
+      expect(carriedArgumentsOf({ arguments: value })).toBeUndefined()
+    }
   })
 })

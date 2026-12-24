@@ -44,6 +44,27 @@ describe("approvalTextOf", () => {
     expect(approvalTextOf({ action: "shell", resources, call: { tool: "shell" } })).toBe("echo hi\ngit switch -c topic")
     expect(approvalTextOf({ action: "shell", resources: [] })).toBe("")
   })
+
+  test("is the carried arguments as JSON where there is no call, or the call has no arguments to read", () => {
+    const resources = ["/work/acme"]
+    const carried = { branch: "topic" }
+    const json = '{"branch":"topic"}'
+    expect(approvalTextOf({ action: "demo_push", resources, carried })).toBe(json)
+    expect(approvalTextOf({ action: "demo_push", resources, call: { tool: "demo_push" }, carried })).toBe(json)
+    expect(approvalTextOf({ action: "shell", resources, carried: { command: "echo hi" } })).toBe(
+      '{"command":"echo hi"}',
+    )
+  })
+
+  test("is the call's arguments, or a shell call's command, before what is carried", () => {
+    const carried = { branch: "other" }
+    const input = { branch: "topic" }
+    expect(approvalTextOf({ action: "demo_push", resources: [], call: { tool: "demo_push", input }, carried })).toBe(
+      JSON.stringify(input),
+    )
+    const call = { tool: "shell", input: { command: "echo hi" } }
+    expect(approvalTextOf({ action: "shell", resources: [], call, carried })).toBe("echo hi")
+  })
 })
 
 describe("MAX_APPROVAL_TEXT", () => {

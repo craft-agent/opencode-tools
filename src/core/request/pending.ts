@@ -4,6 +4,7 @@ import { rosterOf } from "../run/roster"
 import type { ServiceConnection } from "../service/connect"
 import type { SessionEntry } from "../service/reply"
 import {
+  carriedArgumentsOf,
   changedFilesOf,
   formDetailsOf,
   permissionRequestsOf,
@@ -113,7 +114,13 @@ function permissionOf(
   call: ToolCallEntry | undefined,
   context: VerdictContext,
 ): PendingPermission {
-  const text = approvalTextOf({ action: request.action, resources: request.resources, ...(call && { call }) })
+  const carried = carriedArgumentsOf(request.metadata)
+  const text = approvalTextOf({
+    action: request.action,
+    resources: request.resources,
+    ...(call && { call }),
+    ...(carried && { carried }),
+  })
   const files = changedFilesOf(request.metadata)
   const rejectOnly = rejectOnlyOf(
     { action: request.action, resources: request.resources, text, subagent: asked.subagent },
@@ -155,7 +162,7 @@ function questionOf(asked: Asked, form: FormDetailEntry): PendingQuestion {
  * session, then of each of its sessions the service is running, each in the
  * service's order. A request's call is read from the messages of the session
  * that asked, once for each message; a call that cannot be read leaves the
- * request with its resources as its text.
+ * request with the arguments it carries as its text, else its resources.
  */
 export async function pendingOf(
   service: ServiceConnection,
