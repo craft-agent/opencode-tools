@@ -44,6 +44,13 @@ Code, Codex, Grok Build and Antigravity draw their own prompt before the MCP
 server sees the call, so they may still ask about it; the server or the tool
 itself then refuses it.
 
+Hermes also shows what a call carries, as far as the tool can tell. When it
+cannot, because what it reads is out of reach, the card names only what the
+tool is about to do and its targets. A tool for which that is not enough, such
+as one that moves files, is refused instead, with the reason, and can be
+called again once that is fixed. The other harnesses show the call's arguments
+either way.
+
 ## One answer for every worktree
 
 An answer Hermes keeps ("always", or for the session) is kept for one tool
