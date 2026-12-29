@@ -881,8 +881,9 @@ The settings, messages, README, skills and code use one vocabulary:
   and a git that failed for one of them would leave the root standing with no
   worktree beside it. A leave's own `Worktree` fact gives way to this one, and
   an enter's is the new worktree, so the one it leaves is `From`. A
-  description that fails whole leaves the root alone on the prompt and pins
-  nothing, as it does for any target: the approval is asked either way.
+  description that fails whole without refusing the call leaves the root alone
+  on the prompt and pins nothing, as it does for any target: the approval is
+  asked all the same.
 - **A start's prompt shows what will run.** Its facts are the role, the
   agent, the policy, the model and whether the session is new; its text is
   the brief.
