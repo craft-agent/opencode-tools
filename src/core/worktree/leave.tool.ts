@@ -78,6 +78,7 @@ export const opencodeWorktreeLeave = defineTool({
       }
       return withWorktree(description, target.directory, ctx)
     }),
+  needsDescription: true,
   input: leaveInput,
   output: leaveOutput,
   execute: (args, ctx) => withService(ctx, (service) => leaveWorktree(service, args, ctx)),

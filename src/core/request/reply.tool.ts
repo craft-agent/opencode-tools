@@ -74,6 +74,7 @@ export const opencodeRequestReply = defineTool({
       const { session, plan, binding } = await planOf(service, args, ctx)
       return withWorktree(describeReplies(plan, binding), session.directory, ctx)
     }),
+  needsDescription: true,
   bounds: {
     [APPROVALS_BOUND]: {
       kind: "max",
