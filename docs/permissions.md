@@ -41,8 +41,8 @@ one the tool finds it must refuse while it describes the call for the prompt,
 such as a call on a session that is gone. Hermes refuses both before it asks,
 so no prompt shows them, and blocks the call with the tool's error. Claude
 Code, Codex, Grok Build and Antigravity draw their own prompt before the MCP
-server sees the call, so they may still ask about it; the server then refuses
-it.
+server sees the call, so they may still ask about it; the server or the tool
+itself then refuses it.
 
 ## One answer for every worktree
 
