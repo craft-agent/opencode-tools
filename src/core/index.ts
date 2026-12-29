@@ -102,6 +102,7 @@ export {
   inputJsonSchema,
   invoke,
   outputJsonSchema,
+  parseArguments,
   selectTools,
   toolMeta,
   type BoundSpec,
