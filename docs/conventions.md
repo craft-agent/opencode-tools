@@ -881,8 +881,9 @@ The settings, messages, README, skills and code use one vocabulary:
   to say.
 - **A steer's prompt shows the message**, as its text, with the role and the
   run's state as its facts. An interrupt's facts are the role, the run's
-  state and what of it is active: it has no text. A fork's are the role and
-  the session's title.
+  state and what of it is active: it has no text. A state that cannot be read
+  is left out of both, so a run whose requests cannot be listed can still be
+  stopped. A fork's are the role and the session's title.
 - **An instruction's prompt shows what the session will be told**: a set's
   text is the value and a remove's the value it removes, each with the key
   as a fact.

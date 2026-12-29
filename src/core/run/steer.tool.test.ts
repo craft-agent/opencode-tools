@@ -3,12 +3,13 @@ import { wholeCallDescription } from "../describe"
 import { measureOf } from "../grant/match"
 import { PROJECT } from "../../project"
 import { ALL_TOOLS } from "../../tools"
+import { serviceRefusal } from "../request/reply.testing"
 import { SESSION_NOT_FOUND } from "../service/errors"
 import { failure } from "../service/read.testing"
 import { fakeAsk, fakeChild, fakeEnd } from "../service/testing"
 import { ANY_TARGET, writeTargets } from "../targets"
 import { annotations, defineTool, selectTools, type ToolSpec } from "../tool"
-import { liveRun, RUN, steerTo, unownedSessions, writesOf } from "./control.testing"
+import { afterRequest, liveRun, RUN, steerTo, unownedSessions, writesOf } from "./control.testing"
 import { DIRECTORY } from "./read.testing"
 import { MAX_BRIEF } from "./start.schemas"
 import { opencodeRunSteer } from "./steer.tool"
@@ -151,6 +152,26 @@ describe("describe", () => {
     const { ctx } = liveRun()
     const args = { session: RUN, message: "x" }
     expect(await tool.describe!(args, ctx)).toEqual(await tool.describe!(args, ctx))
+  })
+
+  test.each([
+    ["permission", 404, "SessionNotFoundError"],
+    ["form", 400, "InvalidRequestError"],
+  ])("leaves the state out when the %s list cannot be read, and still sends", async (list, status, tag) => {
+    const { service, runtime, ctx } = liveRun()
+    const path = new RegExp(`/${list}$`)
+    service.failNext(path, serviceRefusal(status, tag, "no list"))
+    expect(await wholeCallDescription(tool, { session: RUN, message: "x" }, ctx)).toEqual({
+      facts: [{ label: "Role", value: "plan" }],
+      text: { label: "Message", body: "x" },
+    })
+    // The look for `when` reads the lists too, so the failure is armed for the read after it.
+    afterRequest(runtime, "GET", path, (nth) => {
+      if (nth === 1) service.failNext(path, serviceRefusal(status, tag, "no list"))
+    })
+    const result = await steerTo("x", ctx)
+    expect(result.when).toBe("next_step")
+    expect(result.run_error).toBeDefined()
   })
 })
 

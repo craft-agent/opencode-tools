@@ -5,7 +5,7 @@ import { ownedSession } from "./owned"
 import { MAX_BRIEF } from "./start.schemas"
 import { checkSteer, requireRunning, steerRun } from "./steer"
 import { steerInput, steerOutput } from "./steer.schemas"
-import { lookAtRun } from "./summary"
+import { lookAtRunIfPossible } from "./summary"
 import { sessionTargets, withWorktree } from "./target"
 
 const DESCRIPTION =
@@ -41,12 +41,9 @@ export const opencodeRunSteer = defineTool({
   describe: (args, ctx) =>
     withService(ctx, async (service) => {
       const { session, binding } = await ownedSession(service, args.session, ctx.caller)
-      const { state } = await lookAtRun(service, session, ctx)
+      const look = await lookAtRunIfPossible(service, session, ctx)
       const description = {
-        facts: [
-          { label: "Role", value: binding.role },
-          { label: "State", value: state.state },
-        ],
+        facts: [{ label: "Role", value: binding.role }, ...(look ? [{ label: "State", value: look.state.state }] : [])],
         text: { label: "Message", body: args.message },
       }
       return withWorktree(description, session.directory, ctx)

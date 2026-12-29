@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test"
 import { wholeCallDescription } from "../describe"
 import { PROJECT } from "../../project"
 import { ALL_TOOLS } from "../../tools"
+import { serviceRefusal } from "../request/reply.testing"
 import { SESSION_NOT_FOUND } from "../service/errors"
 import { failure } from "../service/read.testing"
 import { fakeChild, fakeEnd } from "../service/testing"
@@ -124,5 +125,21 @@ describe("describe", () => {
       { label: "State", value: "completed" },
       { label: "Active", value: { text: "{sessions} sessions", values: { sessions: 0 } } },
     ])
+  })
+
+  test.each([
+    ["permission", 404, "SessionNotFoundError"],
+    ["form", 400, "InvalidRequestError"],
+  ])("leaves the state out when the %s list cannot be read, and still interrupts", async (list, status, tag) => {
+    const { service, ctx } = liveRun()
+    const path = new RegExp(`/${list}$`)
+    service.failNext(path, serviceRefusal(status, tag, "no list"))
+    expect(await wholeCallDescription(tool, { session: RUN }, ctx)).toEqual({
+      facts: [{ label: "Role", value: "plan" }],
+    })
+    service.failNext(path, serviceRefusal(status, tag, "no list"))
+    const result = await interruptRun(ctx)
+    expect(result.stopped.sessions).toEqual([RUN])
+    expect(result.run_error).toBeDefined()
   })
 })
