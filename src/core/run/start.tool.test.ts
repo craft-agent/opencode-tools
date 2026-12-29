@@ -212,9 +212,10 @@ describe("describe", () => {
     expect(continued?.facts).toContainEqual({ label: "Session", value: "ses_mine" })
   })
 
-  test("gives no description for a role that is not configured", async () => {
+  test("is refused by the describer for a role that is not configured", async () => {
     const { ctx } = await startSetup()
-    expect(await wholeCallDescription(opencodeRunStart, { role: "ghost", brief: BRIEF }, ctx)).toBeUndefined()
+    const error = await failure(opencodeRunStart.describe!({ role: "ghost", brief: BRIEF }, ctx) as Promise<unknown>)
+    expect(error.code).toBe("invalid_argument")
   })
 
   test("is the same for the same arguments", async () => {

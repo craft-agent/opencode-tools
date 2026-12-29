@@ -180,10 +180,9 @@ describe("describe", () => {
     expect(description?.text?.body.startsWith(`${command}\n\nReject shell: `)).toBe(true)
   })
 
-  test("is no description for a call that cannot pass, which the gate has already refused", async () => {
+  test("is refused by the describer too for a call that cannot pass, which the gate has already refused", async () => {
     const { service, ctx } = replySetup()
     askShell(service, "echo hi")
-    expect(await wholeCallDescription(tool, { session: RUN, replies: [reject("missing")] }, ctx)).toBeUndefined()
     const error = await failure(
       tool.describe!({ session: RUN, replies: [reject("missing")] } as never, ctx) as Promise<unknown>,
     )
