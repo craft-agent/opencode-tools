@@ -5,7 +5,7 @@ import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { fileURLToPath } from "node:url"
 import { DEFAULT_WAIT_SECONDS } from "../src/core"
-import { forwardedVariables, settingVariables } from "../src/entry/settings"
+import { forwardedVariables, grantKeyVariable, settingVariables } from "../src/entry/settings"
 import { PROJECT } from "../src/project"
 import { CODEX_APPROVAL_MODE, CODEX_MANIFEST } from "./codex-env.mjs"
 import { PLUGIN_NAME } from "./package-name.mjs"
@@ -25,6 +25,9 @@ const MCP_CONFIGS = {
 
 const OPTION_TYPES = ["text", "boolean", "number", "list", "path", "paths", "json"]
 const BOUNDED_OPTION_TYPES = ["number", "list", "paths"]
+
+/** A variable name that says it holds a credential. */
+const CREDENTIAL_NAME = /(?:^|_)(?:TOKEN|KEY|SECRET|PASSWORD|CREDENTIALS?)$/
 
 /** Each marketplace and the plugin entries it lists. */
 const MARKETPLACES = [".claude-plugin/marketplace.json", ".agents/plugins/marketplace.json"]
@@ -157,6 +160,21 @@ describe("MCP configurations", () => {
     const source = read(`${HERMES_PACKAGE}/project.py`)
     expect(source.match(/^ENV_PREFIX = "(.*)"$/m)?.[1]).toBe(PROJECT.envPrefix)
     expect(Number(source.match(/^DEFAULT_WAIT_SECONDS = (\d+)$/m)?.[1])).toBe(DEFAULT_WAIT_SECONDS)
+  })
+
+  test("the Hermes plugin's secrets hold the grant key, every tool variable named like a credential and no setting", () => {
+    const declaration = read(`${HERMES_PACKAGE}/project.py`).match(/^SECRET_VARIABLES: list\[str\] = (\[.*\])$/m)
+    expect(declaration).not.toBeNull()
+    const entries = JSON.parse(declaration[1])
+    const variables = [grantKeyVariable(), ...PROJECT.toolVariables]
+    const isSecret = (variable) =>
+      entries.some((entry) => (entry.endsWith("*") ? variable.startsWith(entry.slice(0, -1)) : variable === entry))
+    for (const entry of entries) {
+      expect(entry).toMatch(/^[A-Za-z_][A-Za-z0-9_]*\*?$/)
+      if (!entry.includes("*")) expect(variables).toContain(entry)
+    }
+    expect(variables.filter((variable) => CREDENTIAL_NAME.test(variable) && !isSecret(variable))).toEqual([])
+    expect(settingVariables().filter(isSecret)).toEqual([])
   })
 })
 

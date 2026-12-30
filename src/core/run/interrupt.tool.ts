@@ -4,7 +4,7 @@ import { defineTool, type CallFact } from "../tool"
 import { INTERRUPT_POLL_MS, INTERRUPT_SETTLE_MS, NOTHING_ROLLED_BACK, stopRun } from "./interrupt.stop"
 import { interruptInput, interruptOutput } from "./interrupt.schemas"
 import { ownedSession } from "./owned"
-import { lookAtRun, summarizeRun } from "./summary"
+import { lookAtRun, lookAtRunIfPossible, summarizeRun } from "./summary"
 import { sessionTargets, withWorktree } from "./target"
 
 const MS_PER_SECOND = 1000
@@ -50,12 +50,11 @@ export const opencodeRunInterrupt = defineTool({
   describe: (args, ctx) =>
     withService(ctx, async (service) => {
       const { session, binding } = await ownedSession(service, args.session, ctx.caller)
-      const { state, members } = await lookAtRun(service, session, ctx)
+      const look = await lookAtRunIfPossible(service, session, ctx)
       const description = {
         facts: [
           { label: "Role", value: binding.role },
-          { label: "State", value: state.state },
-          activeFact(members.length),
+          ...(look ? [{ label: "State", value: look.state.state }, activeFact(look.members.length)] : []),
         ],
       }
       return withWorktree(description, session.directory, ctx)

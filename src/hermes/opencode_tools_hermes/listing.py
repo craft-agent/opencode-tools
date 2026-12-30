@@ -22,7 +22,10 @@ _TEXT_FIELDS = ("id", "title", "description", "toolset", "class")
 
 @dataclass(frozen=True)
 class ToolInfo:
-    """One tool as ``list`` describes it; ``intent`` is its English approval line, ``None`` when it has none or a bad one."""
+    """One tool as ``list`` describes it; ``intent`` is its English approval line, ``None`` when it has none or a bad one.
+
+    A tool that ``needs_description`` is one whose call is blocked when it cannot be described and pinned.
+    """
 
     id: str
     title: str
@@ -31,6 +34,7 @@ class ToolInfo:
     write_class: str
     input_schema: dict[str, Any]
     intent: str | None = None
+    needs_description: bool = False
 
     @classmethod
     def from_listing(cls, entry: Any) -> ToolInfo:
@@ -54,6 +58,7 @@ class ToolInfo:
             toolset=entry["toolset"],
             write_class=entry["class"],
             input_schema=entry["input_schema"],
+            needs_description=entry.get("needs_description") is True,
         )
 
 

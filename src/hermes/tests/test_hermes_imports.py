@@ -13,6 +13,7 @@ HERMES_IMPORTS = {
     "hermes_constants": ({"find_node_executable"}, "the Node Hermes itself runs"),
     "agent.runtime_cwd": ({"resolve_agent_cwd"}, "the agent's working directory, which a tool call is not told"),
     "agent.i18n": ({"get_language"}, "the language Hermes shows a person"),
+    "agent.secret_scope": ({"current_secret_scope", "get_secret"}, "the calling profile's secrets, which the process does not tell apart"),
     "gateway.session_context": ({"get_session_env"}, "the conversation's route, which a tool handler is not told"),
 }
 

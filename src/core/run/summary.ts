@@ -74,3 +74,17 @@ export async function lookAtRun(
   await roster.refresh()
   return observeRun(service, roster, session, ctx, { rootFresh: false, readIdleRoot: true })
 }
+
+/** `lookAtRun` for a prompt: `undefined` where the run cannot be read, since a call that only shows the state must not be refused for reads it does not need. */
+export async function lookAtRunIfPossible(
+  service: ServiceConnection,
+  session: SessionEntry,
+  ctx: Pick<ToolContext, "runtime" | "signal">,
+): Promise<Observation | undefined> {
+  try {
+    return await lookAtRun(service, session, ctx)
+  } catch (error) {
+    if (isAbortError(error) || ctx.signal?.aborted || !isToolError(error)) throw error
+    return undefined
+  }
+}
