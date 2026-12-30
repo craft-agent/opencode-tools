@@ -916,6 +916,12 @@ The settings, messages, README, skills and code use one vocabulary:
   or tool call of each request, never a first line: in a compound command the
   part that needs approval is often the last. Its facts count the approvals,
   the rejections and the answers of the call.
+- **An answer and a leave need their description** (see "Write classes"). An
+  answer names requests by their ids, and an approval lets a command run; a
+  leave names a session, and the files git ignores go with its worktree. So
+  `opencode_request_reply` and `opencode_worktree_leave` declare
+  `needsDescription`: a call whose requests or worktree cannot be read is
+  refused instead of being asked about.
 - **An answer's prompt ends with what the approved tools say of their calls.**
   The agent reads it as `tool_message`; without it here, whether the person
   learns that a push replaces commits depends on the agent saying so. Each
