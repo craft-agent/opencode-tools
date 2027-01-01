@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, test } from "bun:test"
 import { join } from "node:path"
 import type { Grant, ToolSpec } from "../core"
 import { addGrant, type GrantStoreOptions } from "../core/grant/store"
-import { cleanup, git, tempDir } from "../core/run/git.testing"
+import { cleanup, cloneTo, git, tempDir } from "../core/run/git.testing"
 import { opencodeRunStartWrite } from "../core/run/start.tool"
 import { linkedWorktrees, targetUnder } from "../core/run/target.testing"
 import { PROJECT_PROFILE } from "../entry/profile"
@@ -12,6 +12,8 @@ import { cli, json } from "./testing"
 const START = opencodeRunStartWrite.id
 const FLAG = "--target-worktree-root"
 const VARIABLE = "OPENCODE_TOOLS_TARGET_WORKTREE_ROOT"
+const CLONES_FLAG = "--target-worktree-root-clones"
+const CLONES_VARIABLE = "OPENCODE_TOOLS_TARGET_WORKTREE_ROOT_CLONES"
 const KEY_TEXT = "k".repeat(32)
 const DAY_MS = 24 * 60 * 60 * 1000
 
@@ -48,6 +50,11 @@ async function target(directory: string, flags: string[] = [], env: Record<strin
   const result = await start("target", directory, flags, env)
   expect(result.code).toBe(EXIT_OK)
   return json(result)
+}
+
+/** `count` clones of the main checkout at `<root>/acme/job-<n>`. */
+function clonesUnderRoot(count: number): string[] {
+  return Array.from({ length: count }, (_, index) => cloneTo(main, join(root, "acme", `job-${index + 1}`)))
 }
 
 describe("the command line's target_worktree_root", () => {
@@ -90,6 +97,45 @@ describe("the command line's target_worktree_root", () => {
   })
 })
 
+describe("the command line's target_worktree_root_clones", () => {
+  const BOTH = [FLAG, CLONES_FLAG]
+  let clones: string[]
+
+  beforeEach(() => {
+    clones = clonesUnderRoot(2)
+  })
+
+  test("names the root for every clone, told apart by the pin and the first fact", async () => {
+    const [one, two] = await Promise.all(clones.map((clone) => target(clone, BOTH)))
+    expect(one.resources).toEqual([targetUnder(root)])
+    expect(two.resources).toEqual([targetUnder(root)])
+    expect(one.pin).not.toBe(two.pin)
+    expect(one.description.facts[0].label).toBe("Worktree")
+  })
+
+  test("is on by its variable as by its flag", async () => {
+    for (const clone of clones) {
+      expect((await target(clone, [FLAG], { [CLONES_VARIABLE]: "true" })).resources).toEqual([targetUnder(root)])
+    }
+  })
+
+  test("leaves each clone its own target with either flag alone", async () => {
+    for (const clone of clones) {
+      expect((await target(clone, [FLAG])).resources).toEqual([clone])
+      expect((await target(clone, [CLONES_FLAG])).resources).toEqual([clone])
+    }
+  })
+
+  test("refuses to run one clone on the pin of another as stale", async () => {
+    const [one, two] = clones as [string, string]
+    const { pin } = await target(one, BOTH)
+    const result = await start("run", two, [...BOTH, "--pin", pin])
+    expect(result.code).toBe(EXIT_FAILED)
+    expect(json(result).error.code).toBe("stale")
+    expect(executed).toBe(0)
+  })
+})
+
 describe("a grant of the worktree root", () => {
   let store: GrantStoreOptions
 
@@ -120,5 +166,11 @@ describe("a grant of the worktree root", () => {
 
   test("covers no worktree with the setting off", async () => {
     expect((await unattended(worktrees[0]!)).refused.details.reason).toBe("target")
+  })
+
+  test("covers a clone only with the clones setting on too", async () => {
+    const [clone] = clonesUnderRoot(1) as [string]
+    expect((await unattended(clone, [FLAG, CLONES_FLAG])).resources).toEqual([targetUnder(root)])
+    expect((await unattended(clone, [FLAG])).refused.details.reason).toBe("target")
   })
 })

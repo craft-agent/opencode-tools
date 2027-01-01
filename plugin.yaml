@@ -69,6 +69,9 @@ config_schema:
   target_worktree_root:
     type: bool
     description: Lets a write in a linked git worktree under worktree_root name that root as its target, so one answer covers every such worktree. Off by default.
+  target_worktree_root_clones:
+    type: bool
+    description: Lets a clone under worktree_root count as a linked worktree for target_worktree_root, which has to be on too. Git cannot tell a job's clone from a main checkout, so keep nothing but jobs under that root. Off by default.
   allowed_providers:
     type: list
     description: The providers a caller may name a model of when it starts a run, by id as OpenCode lists them. Unset, a caller can name no model; a role's own model and alternate need no entry.

@@ -75,7 +75,8 @@ plugins:
   `Worktree` (`From` where the call enters another one).
 - **A main checkout, a clone of its own and anything outside the root keep
   their own target.** So planning in a checkout, and entering a worktree from
-  it, are still asked about once for each checkout.
+  it, are still asked about once for each checkout. Jobs that each have a
+  clone need [one more setting](#jobs-in-clones-of-their-own).
 - **Think twice before keeping an answer for `opencode_request_reply`.** It
   approves the commands a run asks to run, and with an answer kept no person
   sees them first. Answer it once at a time to go on seeing each one.
@@ -108,6 +109,37 @@ a webhook starts gets no tool at all, whatever the list holds (see
 
 The other harnesses keep an answer for a tool or a whole server, never for a
 target, so there the setting changes only which targets a grant has to name.
+
+### Jobs in clones of their own
+
+A linked worktree shares its `.git` with the checkout it came from: the
+settings, the hooks and every branch. Where each job gets a clone instead, to
+keep it in a sandbox or out of the other jobs' reach, turn on
+`target_worktree_root_clones` as well. A clone under `worktree_root` then
+counts as a linked worktree does: its card shows the root as `Target` and the
+clone as `Worktree`, and the answers and grants for the root cover it.
+
+```yaml
+plugins:
+  entries:
+    opencode-tools:
+      settings:
+        worktree_root: ~/jobs
+        target_worktree_root: true
+        target_worktree_root_clones: true
+```
+
+- **Keep nothing but jobs under the root.** Git cannot tell a job's clone from
+  a checkout you work in, so an answer kept for the root covers every
+  repository below it, one you put there later included.
+- **Entering a worktree from a clone under the root is covered too**, once an
+  answer for `opencode_worktree_enter` is kept for the root.
+- **`opencode_worktree_leave` still refuses a clone**, as it refuses every main
+  checkout. Whoever makes the clones removes them.
+- **Some checkouts keep their own target**: one at the root itself, a
+  submodule, and one whose git directory is not the `.git` folder inside it.
+- **It does nothing by itself**, without `target_worktree_root`. It is off by
+  default.
 
 ## Writes no one is there to approve
 
