@@ -9,16 +9,24 @@ import { shown } from "../text"
 import type { CallDescription, ToolContext } from "../tool"
 import { worktreeRootOf } from "../worktree/layout"
 import { ownedSession } from "./owned"
-import { isLinkedWorktree } from "./worktree"
+import { worktreeKind } from "./worktree"
 
 /** The setting that lets a write in a linked worktree under `worktree_root` name that root as its target. */
 export const TARGET_WORKTREE_ROOT_OPTION = "target_worktree_root"
+
+/** The setting that, with `target_worktree_root` on, lets a clone under `worktree_root` name that root too. */
+export const TARGET_WORKTREE_ROOT_CLONES_OPTION = "target_worktree_root_clones"
 
 const DEFAULT_WORKTREE_LABEL = "Worktree"
 
 /** Whether writes may name the worktree root; only `true` itself turns it on, since it widens what an answer covers. */
 export function widensTargets(ctx: Pick<ToolContext, "options">): boolean {
   return ctx.options?.[TARGET_WORKTREE_ROOT_OPTION] === true
+}
+
+/** Whether a clone counts as a linked worktree does; only `true` itself turns it on, as in `widensTargets`. */
+function countsClones(ctx: Pick<ToolContext, "options">): boolean {
+  return ctx.options?.[TARGET_WORKTREE_ROOT_CLONES_OPTION] === true
 }
 
 /**
@@ -43,14 +51,17 @@ function targetUnder(root: string): string {
 /**
  * The target of a write in `directory`: the worktree root, with a separator at
  * its end, when `target_worktree_root` is on and `directory` is a linked
- * worktree strictly under it, else `directory` as given. What git cannot tell keeps the
- * directory, so that a doubt asks the person again.
+ * worktree strictly under that root, or a clone there with
+ * `target_worktree_root_clones` on too; else `directory` as given. What git
+ * cannot tell keeps the directory, so that a doubt asks the person again.
  */
 export async function targetOf(directory: string, ctx: ToolContext, deadline: Deadline): Promise<string> {
   const root = await rootAbove(directory, ctx)
   if (root === undefined) return directory
   try {
-    return (await isLinkedWorktree(directory, ctx, deadline)) ? targetUnder(root) : directory
+    const kind = await worktreeKind(directory, ctx, deadline)
+    const counts = kind === "linked" || (kind === "own" && countsClones(ctx))
+    return counts ? targetUnder(root) : directory
   } catch (error) {
     if (isAbortError(error) || ctx.signal?.aborted) throw error
     return directory

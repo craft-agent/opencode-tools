@@ -18,7 +18,7 @@ In Hermes a run belongs to the conversation that started it.
   that profile, and narrow its toolsets per platform with `hermes tools`. The
   package names no profile.
 
-Each job in a worktree of its own asks for its approvals anew;
+Each job in a worktree or a clone of its own asks for its approvals anew;
 [One answer for every worktree](permissions.md#one-answer-for-every-worktree)
 says how one answer can cover the next jobs too.
 

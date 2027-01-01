@@ -47,6 +47,12 @@ export async function checkout(): Promise<string> {
   return directory
 }
 
+/** Clones `source` into `directory`, with the extra `args` of `git clone`, and returns the directory. */
+export function cloneTo(source: string, directory: string, ...args: string[]): string {
+  git(source, "clone", ...args, source, directory)
+  return directory
+}
+
 /** Puts a fake `git` with the shell script `body` in a new directory and returns the directory. */
 export async function fakeGit(body: string): Promise<string> {
   const directory = await tempDir()

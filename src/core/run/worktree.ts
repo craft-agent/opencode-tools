@@ -64,8 +64,8 @@ export async function readWorktree(directory: string, ctx: GitContext, deadline:
   return { directory: realTop, repository, branch: head.stdout.trim() }
 }
 
-/** The paths that tell a linked worktree apart, as `git rev-parse` prints them, one a line. */
-const LINKED_WORKTREE_PATHS = ["--show-toplevel", "--git-dir", "--git-common-dir"]
+/** The paths that tell the kind of a worktree, as `git rev-parse` prints them, one a line. */
+const WORKTREE_KIND_PATHS = ["--show-toplevel", "--git-dir", "--git-common-dir"]
 
 /** The file of a linked worktree's git directory that names the `.git` file of the worktree it belongs to. */
 const WORKTREE_REGISTRATION = "gitdir"
@@ -84,27 +84,34 @@ async function isRegisteredFor(gitDir: string, directory: string): Promise<boole
 }
 
 /**
- * Whether `directory` is the top level of a linked worktree, one
- * `git worktree add` made. Only there does git's directory differ from the
- * common one: in a main checkout, a clone of its own and a submodule the two
- * are the same. A copy of a worktree's folder reads as one too, so git's
- * directory must be registered for this very folder.
+ * How a worktree holds its git directory: `linked` is one `git worktree add`
+ * made, `own` is one whose `.git` folder is its git directory.
  */
-export async function isLinkedWorktree(directory: string, ctx: GitContext, deadline: Deadline): Promise<boolean> {
-  const paths = await runGit(
-    ["rev-parse", "--path-format=absolute", ...LINKED_WORKTREE_PATHS],
-    directory,
-    ctx,
-    deadline,
-  )
-  if (paths.code !== 0) return false
+export type WorktreeKind = "linked" | "own"
+
+/**
+ * The kind of the worktree `directory` is the top level of, or undefined when
+ * it is neither or git cannot tell. A main checkout and a clone both read as
+ * `own`, since git cannot tell them apart; a submodule and a checkout whose git
+ * directory lies elsewhere are neither. Only in a linked worktree does git's
+ * directory differ from the common one. A copy of such a worktree's folder
+ * reads as one too, so git's directory must be registered for this very folder.
+ */
+export async function worktreeKind(
+  directory: string,
+  ctx: GitContext,
+  deadline: Deadline,
+): Promise<WorktreeKind | undefined> {
+  const paths = await runGit(["rev-parse", "--path-format=absolute", ...WORKTREE_KIND_PATHS], directory, ctx, deadline)
+  if (paths.code !== 0) return undefined
   const lines = paths.stdout.replace(/\n$/, "").split("\n")
-  if (lines.length !== LINKED_WORKTREE_PATHS.length) return false
+  if (lines.length !== WORKTREE_KIND_PATHS.length) return undefined
   const resolved = await Promise.all([directory, ...lines].map((path) => realpath(path))).catch(() => undefined)
-  if (resolved === undefined) return false
+  if (resolved === undefined) return undefined
   const [realDirectory, realTop, gitDir, commonDir] = resolved
-  if (realDirectory === undefined || gitDir === undefined) return false
-  return realDirectory === realTop && gitDir !== commonDir && isRegisteredFor(gitDir, realDirectory)
+  if (realDirectory === undefined || gitDir === undefined || realDirectory !== realTop) return undefined
+  if (gitDir !== commonDir) return (await isRegisteredFor(gitDir, realDirectory)) ? "linked" : undefined
+  return gitDir === join(realDirectory, ".git") ? "own" : undefined
 }
 
 /** Refuses a write run in a directory under one of `protectedDirs`. Async, since `isWithin` compares real paths. */
