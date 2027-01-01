@@ -864,12 +864,24 @@ The settings, messages, README, skills and code use one vocabulary:
   directory never meets the next job, and a grant cannot name a directory
   that does not exist yet. The setting is off by default, since it widens
   what one answer covers: to every worktree under the root, whatever its
-  repository. It covers no more than that: a main checkout and a clone of its
-  own keep their directory as the target even under the root, and so does
-  whatever git cannot tell, so that a doubt asks the person again. The `/`
-  says that the target is what lies under the root, and keeps it apart from a
-  checkout at the root itself, whose own target is the path without it. An
-  answer is still kept for one tool.
+  repository. By itself it covers no more than that: a main checkout and a
+  clone of its own keep their directory as the target even under the root, and
+  so does whatever git cannot tell, so that a doubt asks the person again.
+  The `/` says that the target is what lies under the root, and keeps it apart
+  from a checkout at the root itself, whose own target is the path without it.
+  An answer is still kept for one tool.
+- **With `target_worktree_root_clones` on as well, a clone under the root
+  counts as a linked worktree does.** A linked worktree shares its `.git`
+  with the checkout it came from: the settings, the hooks and every branch. A
+  caller that keeps its jobs out of each other's reach gives each a clone
+  instead, and would be asked anew for every one. It is a setting of its own,
+  off by default, since git cannot tell a job's clone from a main checkout:
+  whoever turns it on says that the root holds nothing but jobs. It widens
+  `target_worktree_root` and does nothing without it. A clone counts when its
+  git directory is the `.git` folder inside it, whatever objects it borrows
+  from another repository. A submodule and a checkout whose git directory lies
+  elsewhere keep their directory as the target, and so does a checkout at the
+  root itself.
 - **A widened target is shown beside the worktree it stands for.** The target
   a prompt shows is what an "always" answer covers, so it is the root; the
   call's own worktree is the first fact, as its path under the root, since a
