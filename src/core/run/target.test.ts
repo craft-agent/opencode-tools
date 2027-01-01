@@ -5,9 +5,9 @@ import { WAIT_SECONDS_OPTION } from "../deadline"
 import type { ToolRuntime } from "../runtime"
 import type { ToolOptions } from "../tool"
 import { WORKTREE_ROOT_OPTION, worktreeRootOf } from "../worktree/layout"
-import { checkout, cleanup, fakeGit, git, runtimeWith, tempDir } from "./git.testing"
-import { TARGET_WORKTREE_ROOT_OPTION, targetOf, widensTargets } from "./target"
-import { linkedWorktrees, targetCall, targetUnder, widenedTo } from "./target.testing"
+import { checkout, cleanup, cloneTo, fakeGit, git, runtimeWith, tempDir } from "./git.testing"
+import { TARGET_WORKTREE_ROOT_CLONES_OPTION, TARGET_WORKTREE_ROOT_OPTION, targetOf, widensTargets } from "./target"
+import { clonesWidenedTo, linkedWorktrees, targetCall, targetUnder, widenedTo } from "./target.testing"
 
 afterEach(cleanup)
 
@@ -76,6 +76,56 @@ describe("targetOf", () => {
     const clone = join(root, "clone")
     git(root, "clone", main, clone)
     expect(await target(clone, widenedTo(root))).toBe(clone)
+  })
+
+  test("gives a clone under the root, plain or shared, the root when clones count", async () => {
+    const { main, root, worktrees } = await linkedWorktrees()
+    const clones = [cloneTo(main, join(root, "clone")), cloneTo(main, join(root, "shared"), "--shared")]
+    for (const directory of [...clones, worktrees[0]!]) {
+      expect(await target(directory, clonesWidenedTo(root))).toBe(targetUnder(root))
+    }
+  })
+
+  test("tells a clone under a root that is a checkout itself from that checkout", async () => {
+    const main = await checkout()
+    const inside = cloneTo(main, join(main, "acme", "inside"))
+    expect(await target(inside, clonesWidenedTo(main))).toBe(`${main}/`)
+    expect(await target(main, clonesWidenedTo(main))).toBe(main)
+  })
+
+  test("keeps a clone outside the root when clones count", async () => {
+    const main = await checkout()
+    const clone = cloneTo(main, join(await tempDir(), "clone"))
+    expect(await target(clone, clonesWidenedTo(await tempDir()))).toBe(clone)
+  })
+
+  test("keeps a submodule and a clone with a separate git directory when clones count", async () => {
+    const { main, root } = await linkedWorktrees()
+    const job = cloneTo(main, join(root, "job"))
+    git(job, "-c", "protocol.file.allow=always", "submodule", "add", await checkout(), "module")
+    const gitDir = join(await tempDir(), "separate.git")
+    const separate = cloneTo(main, join(root, "separate"), `--separate-git-dir=${gitDir}`)
+    for (const directory of [join(job, "module"), separate]) {
+      expect(await target(directory, clonesWidenedTo(root))).toBe(directory)
+    }
+  })
+
+  test("keeps a clone when git fails", async () => {
+    const { main, root } = await linkedWorktrees()
+    const clone = cloneTo(main, join(root, "clone"))
+    const runtime = runtimeWith({ PATH: await fakeGit("exit 128") })
+    expect(await target(clone, clonesWidenedTo(root), runtime)).toBe(clone)
+  })
+
+  test("counts clones only beside the widening, and only for true itself", async () => {
+    const { main, root } = await linkedWorktrees()
+    const clone = cloneTo(main, join(root, "clone"))
+    const alone = { [WORKTREE_ROOT_OPTION]: root, [TARGET_WORKTREE_ROOT_CLONES_OPTION]: true }
+    expect(await target(clone, alone)).toBe(clone)
+    for (const value of [false, "true", 1]) {
+      const options = { ...widenedTo(root), [TARGET_WORKTREE_ROOT_CLONES_OPTION]: value }
+      expect(await target(clone, options)).toBe(clone)
+    }
   })
 
   test("keeps a directory that no longer exists", async () => {

@@ -1,8 +1,8 @@
 import { afterEach, describe, expect, test } from "bun:test"
-import { cp, mkdir, symlink, writeFile } from "node:fs/promises"
+import { cp, mkdir, rename, symlink, writeFile } from "node:fs/promises"
 import { join, relative } from "node:path"
-import { callOf, checkout, cleanup, git, runtimeWith, tempDir } from "./git.testing"
-import { isLinkedWorktree, readWorktree, refuseProtected } from "./worktree"
+import { callOf, checkout, cleanup, cloneTo, git, runtimeWith, tempDir } from "./git.testing"
+import { readWorktree, refuseProtected, worktreeKind } from "./worktree"
 
 afterEach(cleanup)
 
@@ -93,71 +93,100 @@ describe("readWorktree", () => {
   })
 })
 
-describe("isLinkedWorktree", () => {
-  const linked = (directory: string) => {
+describe("worktreeKind", () => {
+  const kind = (directory: string) => {
     const { ctx, deadline } = callOf()
-    return isLinkedWorktree(directory, ctx, deadline)
+    return worktreeKind(directory, ctx, deadline)
   }
 
-  test("is true for a linked worktree, on a branch, detached or through a symlink", async () => {
+  test("is linked for a linked worktree, on a branch, detached or through a symlink", async () => {
     const main = await checkout()
     const worktree = join(await tempDir(), "linked")
     git(main, "worktree", "add", "-b", "side", worktree)
-    expect(await linked(worktree)).toBe(true)
+    expect(await kind(worktree)).toBe("linked")
     const link = join(await tempDir(), "link")
     await symlink(worktree, link)
-    expect(await linked(link)).toBe(true)
+    expect(await kind(link)).toBe("linked")
     git(worktree, "checkout", "--detach")
-    expect(await linked(worktree)).toBe(true)
+    expect(await kind(worktree)).toBe("linked")
   })
 
-  test("is false for a main checkout, a clone, a submodule and a directory outside any repository", async () => {
+  test("is own for a main checkout and a clone, shared or through a symlink", async () => {
     const main = await checkout()
-    const outside = await tempDir()
-    const clone = join(await tempDir(), "clone")
-    git(outside, "clone", main, clone)
-    git(main, "-c", "protocol.file.allow=always", "submodule", "add", await checkout(), "module")
-    for (const directory of [main, clone, join(main, "module"), outside]) {
-      expect(await linked(directory)).toBe(false)
+    const parent = await tempDir()
+    const clone = cloneTo(main, join(parent, "clone"))
+    const shared = cloneTo(main, join(parent, "shared"), "--shared")
+    const link = join(parent, "link")
+    await symlink(clone, link)
+    for (const directory of [main, clone, shared, link]) {
+      expect(await kind(directory)).toBe("own")
     }
   })
 
-  test("is false for a copy of a linked worktree's folder, which git answers for as the original", async () => {
+  test("is undefined for a submodule and a directory outside any repository", async () => {
+    const main = await checkout()
+    git(main, "-c", "protocol.file.allow=always", "submodule", "add", await checkout(), "module")
+    for (const directory of [join(main, "module"), await tempDir()]) {
+      expect(await kind(directory)).toBeUndefined()
+    }
+  })
+
+  test("is undefined for a checkout whose git directory lies elsewhere", async () => {
+    const parent = await tempDir()
+    const gitDir = join(parent, "separate.git")
+    const separate = cloneTo(await checkout(), join(parent, "separate"), `--separate-git-dir=${gitDir}`)
+    const symlinked = await checkout()
+    const moved = join(parent, "moved.git")
+    await rename(join(symlinked, ".git"), moved)
+    await symlink(moved, join(symlinked, ".git"))
+    for (const directory of [separate, symlinked]) {
+      expect(await kind(directory)).toBeUndefined()
+    }
+  })
+
+  test("is undefined for a subdirectory of a clone", async () => {
+    const clone = cloneTo(await checkout(), join(await tempDir(), "clone"))
+    const sub = join(clone, "sub")
+    await mkdir(sub)
+    expect(await kind(sub)).toBeUndefined()
+  })
+
+  test("is undefined for a copy of a linked worktree's folder, which git answers for as the original", async () => {
     const parent = await tempDir()
     const worktree = join(parent, "linked")
     const copy = join(parent, "copy")
     git(await checkout(), "worktree", "add", "-b", "side", worktree)
     await cp(worktree, copy, { recursive: true })
     expect(git(copy, "rev-parse", "--show-toplevel").trim()).toBe(copy)
-    expect(await linked(copy)).toBe(false)
-    expect(await linked(worktree)).toBe(true)
+    expect(await kind(copy)).toBeUndefined()
+    expect(await kind(worktree)).toBe("linked")
   })
 
-  test("is false for a worktree whose registration names another file", async () => {
+  test("is undefined for a worktree whose registration names another file", async () => {
     const worktree = join(await tempDir(), "linked")
     git(await checkout(), "worktree", "add", "-b", "side", worktree)
     const gitDir = git(worktree, "rev-parse", "--path-format=absolute", "--git-dir").trim()
     for (const name of ["file.txt", "missing"]) {
       await writeFile(join(gitDir, "gitdir"), `${join(worktree, name)}\n`)
-      expect(await linked(worktree)).toBe(false)
+      expect(await kind(worktree)).toBeUndefined()
     }
   })
 
-  test("is true for a worktree registered by a relative path", async () => {
+  test("is linked for a worktree registered by a relative path", async () => {
     const main = await checkout()
     const worktree = join(await tempDir(), "linked")
     git(main, "worktree", "add", "-b", "side", worktree)
     const gitDir = git(worktree, "rev-parse", "--path-format=absolute", "--git-dir").trim()
     await writeFile(join(gitDir, "gitdir"), `${relative(gitDir, join(worktree, ".git"))}\n`)
-    expect(await linked(worktree)).toBe(true)
+    expect(await kind(worktree)).toBe("linked")
   })
 
-  test("is false for a subdirectory of a linked worktree", async () => {
+  test("is undefined for a subdirectory of a linked worktree", async () => {
     const worktree = join(await tempDir(), "linked")
     git(await checkout(), "worktree", "add", "-b", "side", worktree)
     const sub = join(worktree, "sub")
     await mkdir(sub)
-    expect(await linked(sub)).toBe(false)
+    expect(await kind(sub)).toBeUndefined()
   })
 })
 

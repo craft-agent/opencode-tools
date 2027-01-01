@@ -8,7 +8,7 @@ import { startDeadline } from "../deadline"
 import type { ToolContext, ToolOptions } from "../tool"
 import { WORKTREE_ROOT_OPTION } from "../worktree/layout"
 import { checkout, git, runtimeWith, tempDir } from "./git.testing"
-import { TARGET_WORKTREE_ROOT_OPTION } from "./target"
+import { TARGET_WORKTREE_ROOT_CLONES_OPTION, TARGET_WORKTREE_ROOT_OPTION } from "./target"
 
 /**
  * A main checkout, a root, and `count` linked worktrees of the checkout at
@@ -35,6 +35,11 @@ export function targetUnder(root: string): string {
 /** The settings that turn the widening on, with `root` as the worktree root. */
 export function widenedTo(root: string): ToolOptions {
   return { [TARGET_WORKTREE_ROOT_OPTION]: true, [WORKTREE_ROOT_OPTION]: root }
+}
+
+/** The settings of `widenedTo`, with clones under the root counted too. */
+export function clonesWidenedTo(root: string): ToolOptions {
+  return { ...widenedTo(root), [TARGET_WORKTREE_ROOT_CLONES_OPTION]: true }
 }
 
 /** `ctx` with the widening on and `root` as the worktree root, beside its other settings. */
